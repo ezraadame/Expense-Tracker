@@ -1,5 +1,6 @@
 import { useExpenses } from "@/context/expenses";
 import { router, useLocalSearchParams } from "expo-router";
+import * as Linking from "expo-linking";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -24,8 +25,18 @@ export default function Capture() {
   const [label, setLabel] = useState("");
   const ran = useRef(false);
 
-  const merchant = (Array.isArray(params.merchant) ? params.merchant[0] : params.merchant)?.trim();
-  const amount = parseAmount(Array.isArray(params.amount) ? params.amount[0] : params.amount);
+  const rawUrl = Linking.useURL();
+
+  // Case-insensitive lookup across router params, with a fallback to the raw URL.
+  const all: Record<string, string> = {};
+  for (const [k, v] of Object.entries(params)) all[k.toLowerCase()] = String(Array.isArray(v) ? v[0] : v ?? "");
+  if (rawUrl && rawUrl.includes("?")) {
+    for (const [k, v] of new URLSearchParams(rawUrl.split("?")[1].split("#")[0])) {
+      if (!(k.toLowerCase() in all)) all[k.toLowerCase()] = v;
+    }
+  }
+  const merchant = (all.merchant ?? all.name ?? all.store)?.trim();
+  const amount = parseAmount(all.amount ?? all.total ?? all.price);
 
   useEffect(() => {
     if (!loaded || ran.current) return; // wait for saved data so we never overwrite it
@@ -56,6 +67,11 @@ export default function Capture() {
           {msg[status]}
         </Text>
         {!!label && <Text style={s.sub}>{label}</Text>}
+        {status === "invalid" && (
+          <Text style={s.debug} selectable>
+            {"Received:\n" + (rawUrl ?? "(no url)") + "\n\nmerchant: " + JSON.stringify(merchant ?? null) + "\namount: " + JSON.stringify(all.amount ?? null)}
+          </Text>
+        )}
         {status !== "working" && (
           <TouchableOpacity style={s.btn} onPress={() => router.replace("/")}>
             <Text style={s.btnText}>Open dashboard</Text>
@@ -71,6 +87,7 @@ const s = StyleSheet.create({
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
   title: { fontSize: 24, fontWeight: "800", color: C.text, letterSpacing: -0.5 },
   sub: { fontSize: 16, color: C.textSub, marginTop: 8 },
+  debug: { marginTop: 20, fontSize: 12, color: C.textSub, fontFamily: "Courier", alignSelf: "stretch" },
   btn: { marginTop: 28, backgroundColor: C.blue, borderRadius: 14, paddingHorizontal: 22, paddingVertical: 13 },
   btnText: { color: "#FFF", fontWeight: "700", fontSize: 15 },
 });

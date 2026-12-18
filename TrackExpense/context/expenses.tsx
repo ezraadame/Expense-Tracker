@@ -6,7 +6,8 @@ export type Transaction = {
   name: string;
   amount: number;
   date: string;
-  source?: "manual" | "wallet";
+  source?: "manual" | "wallet" | "chase_csv";
+  externalId?: string;
 };
 
 export type PaymentRecord = {
@@ -38,6 +39,8 @@ export type CaptureLogEntry = {
   reason: string;
 };
 
+export type ImportItem = { name: string; amount: number; date: string; externalId: string };
+
 const CAPTURE_LOG_MAX = 30;
 
 type ContextType = {
@@ -52,6 +55,7 @@ type ContextType = {
   loaded: boolean;
   addTransaction: (name: string, amount: number) => Promise<void>;
   captureTransaction: (name: string, amount: number) => Promise<"added" | "duplicate">;
+  importTransactions: (items: ImportItem[]) => Promise<{ added: number; duplicates: number }>;
   editTransaction: (id: string, name: string, amount: number) => Promise<void>;
   deleteTransaction: (id: string) => Promise<void>;
   payAll: (applyToBudget: boolean) => Promise<void>;
@@ -73,6 +77,14 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
   const readyResolve = useRef<() => void>(() => {});
   const ready = useRef<Promise<void>>(new Promise<void>((r) => { readyResolve.current = r; }));
   const logWrite = useRef<Promise<void>>(Promise.resolve());
+  // Latest committed data for importTransactions (which awaits the initial load and must not use stale closures).
+  const txRef = useRef<Transaction[]>([]);
+  const historyRef = useRef<PaymentRecord[]>([]);
+  const importLock = useRef<Promise<unknown>>(Promise.resolve());
+  if (loaded) {
+    txRef.current = transactions;
+    historyRef.current = history;
+  }
 
   useEffect(() => {
     (async () => {
@@ -84,8 +96,16 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
           AsyncStorage.getItem("cycleHistory"),
           AsyncStorage.getItem("captureLog"),
         ]);
-        if (txRaw) setTransactions(JSON.parse(txRaw));
-        if (histRaw) setHistory(JSON.parse(histRaw));
+        if (txRaw) {
+          const parsed = JSON.parse(txRaw);
+          txRef.current = parsed;
+          setTransactions(parsed);
+        }
+        if (histRaw) {
+          const parsed = JSON.parse(histRaw);
+          historyRef.current = parsed;
+          setHistory(parsed);
+        }
         if (cycleRaw) setCycle(JSON.parse(cycleRaw));
         if (cycleHistRaw) setCycleHistory(JSON.parse(cycleHistRaw));
         if (logRaw) {
@@ -168,6 +188,54 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
     setTransactions(updated);
     await AsyncStorage.setItem("transactions", JSON.stringify(updated));
     return "added" as const;
+  }
+
+  // Bulk import (Chase CSV). Waits for the initial load, skips anything whose externalId is already in
+  // the unpaid list or in paid history, and performs a single write of the merged list (newest first).
+  function importTransactions(items: ImportItem[]): Promise<{ added: number; duplicates: number }> {
+    const run = async () => {
+      await ready.current;
+      const existing = txRef.current;
+      const known = new Set<string>();
+      for (const t of existing) if (t.externalId) known.add(t.externalId);
+      for (const rec of historyRef.current) {
+        for (const t of rec.transactions ?? []) if (t.externalId) known.add(t.externalId);
+      }
+      const now = Date.now();
+      const fresh: Transaction[] = [];
+      let duplicates = 0;
+      items.forEach((it, i) => {
+        if (!it.externalId || !Number.isFinite(it.amount) || Number.isNaN(new Date(it.date).getTime())) return;
+        if (known.has(it.externalId)) {
+          duplicates++;
+          return;
+        }
+        known.add(it.externalId);
+        fresh.push({
+          id: `imp-${now}-${i}-${Math.random().toString(36).slice(2, 7)}`,
+          name: it.name,
+          amount: it.amount,
+          date: it.date,
+          source: "chase_csv",
+          externalId: it.externalId,
+        });
+      });
+      if (fresh.length === 0) return { added: 0, duplicates };
+      const time = (t: Transaction) => {
+        const v = new Date(t.date).getTime();
+        return Number.isNaN(v) ? 0 : v;
+      };
+      const merged = [...fresh, ...existing].sort((a, b) => time(b) - time(a));
+      // Persist first so a failed write throws and in-memory state never gets ahead of storage.
+      await AsyncStorage.setItem("transactions", JSON.stringify(merged));
+      txRef.current = merged;
+      setTransactions(merged);
+      return { added: fresh.length, duplicates };
+    };
+    // Serialize imports so two overlapping calls cannot both read the same base list.
+    const result = importLock.current.catch(() => {}).then(run);
+    importLock.current = result;
+    return result;
   }
 
   async function editTransaction(id: string, name: string, amount: number) {
@@ -253,6 +321,7 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
         loaded,
         addTransaction,
         captureTransaction,
+        importTransactions,
         editTransaction,
         deleteTransaction,
         payAll,

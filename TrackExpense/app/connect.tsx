@@ -32,6 +32,9 @@ export default function Connect() {
           <Text style={s.back}>← Back</Text>
         </TouchableOpacity>
         <Text style={s.title}>Auto-track Chase</Text>
+        <TouchableOpacity style={[s.btn, { marginBottom: 20 }]} onPress={() => router.push("/import" as Href)}>
+          <Text style={s.btnText}>Import Chase activity (CSV)</Text>
+        </TouchableOpacity>
         <Text style={s.lead}>
           With your Chase card in Apple Wallet, tap-to-pay purchases can add themselves here.
           One-time setup, about five minutes:

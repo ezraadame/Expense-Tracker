@@ -1,6 +1,6 @@
 import { useExpenses } from "@/context/expenses";
 import { StatusBar } from "expo-status-bar";
-import { router } from "expo-router";
+import { router, type Href } from "expo-router";
 import { useState } from "react";
 import {
   Alert,
@@ -38,6 +38,10 @@ function fmtDateTime(iso: string) {
   const date = d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
   const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
   return `${date} at ${time}`;
+}
+
+function fmtDayOnly(iso: string) {
+  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
 function fmtDate(iso: string) {
@@ -134,9 +138,14 @@ export default function Dashboard() {
         showsVerticalScrollIndicator={false}
       >
         <Text style={s.title}>TrackExpense</Text>
-        <TouchableOpacity style={s.connectPill} onPress={() => router.push("/connect")} activeOpacity={0.7}>
-          <Text style={s.connectPillText}>⚡ Auto-track Chase via Apple Wallet</Text>
-        </TouchableOpacity>
+        <View style={s.pillRow}>
+          <TouchableOpacity style={s.connectPill} onPress={() => router.push("/connect")} activeOpacity={0.7}>
+            <Text style={s.connectPillText}>⚡ Auto-track Chase via Apple Wallet</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={s.connectPill} onPress={() => router.push("/import" as Href)} activeOpacity={0.7}>
+            <Text style={s.connectPillText}>⬇ Import Chase CSV</Text>
+          </TouchableOpacity>
+        </View>
 
         {/* Running Total Card */}
         <View style={s.totalCard}>
@@ -229,8 +238,9 @@ export default function Dashboard() {
                   <View style={s.rowLeft}>
                     <Text style={s.rowName}>{tx.name}</Text>
                     <Text style={s.rowDate}>
-                      {fmtDateTime(tx.date)}
+                      {tx.source === "chase_csv" ? fmtDayOnly(tx.date) : fmtDateTime(tx.date)}
                       {tx.source === "wallet" ? "  ·  Auto" : ""}
+                      {tx.source === "chase_csv" ? "  ·  Chase" : ""}
                     </Text>
                   </View>
                   <Text style={s.rowAmount}>${fmt(tx.amount)}</Text>
@@ -457,13 +467,12 @@ const s = StyleSheet.create({
     letterSpacing: -0.5,
     marginBottom: 12,
   },
+  pillRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 20 },
   connectPill: {
-    alignSelf: "flex-start",
     backgroundColor: "rgba(58,144,243,0.12)",
     borderRadius: 20,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    marginBottom: 20,
   },
   connectPillText: { fontSize: 13, fontWeight: "600", color: C.blue },
 

@@ -10,12 +10,12 @@ const C = {
 };
 
 const STEPS = [
-  "Open Shortcuts → Automation → +. Choose “Transaction” (called “Wallet” on iOS 26). Select ONLY your Chase card, then Next.",
-  "First action — your safety net: “Append to Note” (or Add to Note) with Current Date, Merchant and Amount. After a real payment, this note proves whether the trigger fired and what it provided.",
-  "Add a Text action. Tap the variable bar, tap “Shortcut Input”, then tap it again in the popup and pick “Merchant”. Add a second “URL Encode” action after it.",
-  "Repeat for “Amount”: a Text action containing Shortcut Input → Amount, followed by “URL Encode”.",
-  "Add a Text action: trackexpense://capture?merchant=  then insert the encoded Merchant result, type &amount= and insert the encoded Amount result. Variables must appear as coloured chips, not plain text.",
-  "Add “Open URLs” and pass it that Text. Tap Next, choose “Run Immediately”, and Done.",
+  "Prep: in Notes, create a note called “TrackExpense Debug”. In Settings → Apps → Wallet, turn ON Mobile Data.",
+  "Shortcuts → Automation → +. Choose “Transaction” (iOS 26: “Wallet”). Deselect every card except your Chase card. Leave Category and Merchant on Any.",
+  "On that same screen choose “Run Immediately” and turn “Notify When Run” OFF. Tap Next, then New Blank Automation (iOS 26: Create New Shortcut).",
+  "Add: Text “TEST” → URL Encode (mode Encode) → Text “1.00” → URL Encode (mode Encode).",
+  "Add a Text: trackexpense://capture?merchant=  then the first URL Encoded result, then &amount=  then the second URL Encoded result. Then add “Open URLs” using that Text, and “Append to Note” (TrackExpense Debug) with Current Date.",
+  "TEST FIRST: tap the ▶ play button. TrackExpense should open showing TEST · $1.00. Only then replace TEST with Shortcut Input → Merchant, and 1.00 with Shortcut Input → Amount (tap the variable, tap it again, pick the field). Never press play after that.",
 ];
 
 export default function Connect() {

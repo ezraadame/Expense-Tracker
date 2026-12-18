@@ -134,6 +134,9 @@ export default function Dashboard() {
         showsVerticalScrollIndicator={false}
       >
         <Text style={s.title}>TrackExpense</Text>
+        <TouchableOpacity style={s.connectPill} onPress={() => router.push("/connect")} activeOpacity={0.7}>
+          <Text style={s.connectPillText}>⚡ Auto-track Chase via Apple Wallet</Text>
+        </TouchableOpacity>
 
         {/* Running Total Card */}
         <View style={s.totalCard}>
@@ -225,7 +228,10 @@ export default function Dashboard() {
                 >
                   <View style={s.rowLeft}>
                     <Text style={s.rowName}>{tx.name}</Text>
-                    <Text style={s.rowDate}>{fmtDateTime(tx.date)}</Text>
+                    <Text style={s.rowDate}>
+                      {fmtDateTime(tx.date)}
+                      {tx.source === "wallet" ? "  ·  Auto" : ""}
+                    </Text>
                   </View>
                   <Text style={s.rowAmount}>${fmt(tx.amount)}</Text>
                 </TouchableOpacity>
@@ -449,8 +455,17 @@ const s = StyleSheet.create({
     fontWeight: "800",
     color: C.text,
     letterSpacing: -0.5,
-    marginBottom: 32,
+    marginBottom: 12,
   },
+  connectPill: {
+    alignSelf: "flex-start",
+    backgroundColor: "rgba(58,144,243,0.12)",
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    marginBottom: 20,
+  },
+  connectPillText: { fontSize: 13, fontWeight: "600", color: C.blue },
 
   totalCard: {
     backgroundColor: C.blue,

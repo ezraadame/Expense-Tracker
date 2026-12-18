@@ -6,6 +6,7 @@ export type Transaction = {
   name: string;
   amount: number;
   date: string;
+  source?: "manual" | "wallet";
 };
 
 export type PaymentRecord = {
@@ -30,7 +31,9 @@ type ContextType = {
   cycle: BudgetCycle | null;
   cycleHistory: BudgetCycle[];
   total: number;
+  loaded: boolean;
   addTransaction: (name: string, amount: number) => Promise<void>;
+  captureTransaction: (name: string, amount: number) => Promise<"added" | "duplicate">;
   editTransaction: (id: string, name: string, amount: number) => Promise<void>;
   deleteTransaction: (id: string) => Promise<void>;
   payAll: (applyToBudget: boolean) => Promise<void>;
@@ -45,6 +48,7 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
   const [history, setHistory] = useState<PaymentRecord[]>([]);
   const [cycle, setCycle] = useState<BudgetCycle | null>(null);
   const [cycleHistory, setCycleHistory] = useState<BudgetCycle[]>([]);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -60,6 +64,7 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
         if (cycleRaw) setCycle(JSON.parse(cycleRaw));
         if (cycleHistRaw) setCycleHistory(JSON.parse(cycleHistRaw));
       } catch {}
+      setLoaded(true);
     })();
   }, []);
 
@@ -73,6 +78,32 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
     const updated = [tx, ...transactions];
     setTransactions(updated);
     await AsyncStorage.setItem("transactions", JSON.stringify(updated));
+  }
+
+  // Auto-captured (Apple Wallet) transactions. Skips a repeat of the same
+  // merchant + amount within 2 minutes, since Shortcuts can fire twice.
+  async function captureTransaction(name: string, amount: number) {
+    if (!loaded) return "duplicate" as const;
+    const now = Date.now();
+    const dup = transactions.some(
+      (t) =>
+        t.source === "wallet" &&
+        t.name === name &&
+        t.amount === amount &&
+        now - new Date(t.date).getTime() < 2 * 60 * 1000
+    );
+    if (dup) return "duplicate" as const;
+    const tx: Transaction = {
+      id: now.toString(),
+      name,
+      amount,
+      date: new Date(now).toISOString(),
+      source: "wallet",
+    };
+    const updated = [tx, ...transactions];
+    setTransactions(updated);
+    await AsyncStorage.setItem("transactions", JSON.stringify(updated));
+    return "added" as const;
   }
 
   async function editTransaction(id: string, name: string, amount: number) {
@@ -152,7 +183,9 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
         cycle,
         cycleHistory,
         total,
+        loaded,
         addTransaction,
+        captureTransaction,
         editTransaction,
         deleteTransaction,
         payAll,

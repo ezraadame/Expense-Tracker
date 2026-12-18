@@ -1,5 +1,6 @@
 import { useExpenses } from "@/context/expenses";
-import { router, useLocalSearchParams } from "expo-router";
+import { extractCapture } from "@/lib/capture";
+import { router, useLocalSearchParams, type Href } from "expo-router";
 import * as Linking from "expo-linking";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
@@ -10,48 +11,95 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 const C = { bg: "#F2F2F7", text: "#1C1C1E", textSub: "#8E8E93", green: "#34C759", red: "#FF3B30", blue: "#3A90F3" };
 
-export function parseAmount(raw: string | undefined): number | null {
-  if (!raw) return null;
-  const n = parseFloat(raw.replace(/[^0-9.]/g, ""));
-  return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null;
-}
+// On a cold start the URL can arrive late (useURL is null on first render), so never
+// conclude "invalid" before this settle window has passed.
+const SETTLE_MS = 1500;
 
 type Status = "working" | "added" | "duplicate" | "invalid";
 
 export default function Capture() {
-  const params = useLocalSearchParams<{ merchant?: string; amount?: string }>();
-  const { loaded, captureTransaction } = useExpenses();
+  const params = useLocalSearchParams();
+  const { loaded, captureTransaction, logCapture } = useExpenses();
   const [status, setStatus] = useState<Status>("working");
   const [label, setLabel] = useState("");
-  const ran = useRef(false);
+  const [initialUrl, setInitialUrl] = useState<string | null>(null);
+  const [initialResolved, setInitialResolved] = useState(false);
+  const [settled, setSettled] = useState(false);
+  const handled = useRef<Set<string>>(new Set()); // signatures of valid captures already processed
+  const concluded = useRef(false); // an "invalid" visit was already logged
+  const busy = useRef(false);
 
-  const rawUrl = Linking.useURL();
-
-  // Case-insensitive lookup across router params, with a fallback to the raw URL.
-  const all: Record<string, string> = {};
-  for (const [k, v] of Object.entries(params)) all[k.toLowerCase()] = String(Array.isArray(v) ? v[0] : v ?? "");
-  if (rawUrl && rawUrl.includes("?")) {
-    for (const [k, v] of new URLSearchParams(rawUrl.split("?")[1].split("#")[0])) {
-      if (!(k.toLowerCase() in all)) all[k.toLowerCase()] = v;
-    }
-  }
-  const merchant = (all.merchant ?? all.name ?? all.store)?.trim();
-  const amount = parseAmount(all.amount ?? all.total ?? all.price);
+  const hookUrl = Linking.useURL();
+  const rawUrl = hookUrl ?? initialUrl;
 
   useEffect(() => {
-    if (!loaded || ran.current) return; // wait for saved data so we never overwrite it
-    ran.current = true;
-    (async () => {
-      if (!merchant || amount === null) {
-        setStatus("invalid");
-        return;
-      }
+    let alive = true;
+    Linking.getInitialURL()
+      .then((u) => alive && setInitialUrl(u))
+      .catch(() => {})
+      .finally(() => alive && setInitialResolved(true));
+    const t = setTimeout(() => alive && setSettled(true), SETTLE_MS);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, []);
+
+  const flatParams: Record<string, string> = {};
+  for (const [k, v] of Object.entries(params)) flatParams[k] = String(Array.isArray(v) ? v[0] : v ?? "");
+  const paramsSig = JSON.stringify(flatParams);
+
+  const result = extractCapture(flatParams, rawUrl);
+  const valid = !result.reason && result.merchant !== null && result.amount !== null;
+
+  useEffect(() => {
+    if (!loaded || busy.current) return; // wait for saved data so we never overwrite it
+    const base = { rawUrl: rawUrl ?? null, params: flatParams };
+
+    if (valid) {
+      const merchant = result.merchant as string;
+      const amount = result.amount as number;
+      const sig = `${merchant}|${amount}`;
+      if (handled.current.has(sig)) return;
+      handled.current.add(sig);
+      busy.current = true;
+      setStatus("working");
       setLabel(`${merchant} · $${amount.toFixed(2)}`);
-      const result = await captureTransaction(merchant, amount);
-      setStatus(result);
-      if (result === "added") setTimeout(() => router.replace("/"), 1200);
-    })();
-  }, [loaded]);
+      (async () => {
+        try {
+          const outcome = await captureTransaction(merchant, amount);
+          setStatus(outcome);
+          await logCapture({
+            ...base,
+            merchant,
+            amount,
+            outcome,
+            reason: outcome === "duplicate" ? "same merchant+amount within 2 min" : "",
+          });
+          if (outcome === "added") setTimeout(() => router.replace("/"), 1200);
+        } catch (e) {
+          setStatus("invalid");
+          await logCapture({ ...base, merchant, amount, outcome: "invalid", reason: "save_failed: " + String(e) }).catch(() => {});
+        } finally {
+          busy.current = false;
+        }
+      })();
+      return;
+    }
+
+    // Not valid (yet). Only conclude once the initial URL is resolved and the settle window passed.
+    if (!initialResolved || !settled || concluded.current || handled.current.size > 0) return;
+    concluded.current = true;
+    setStatus("invalid");
+    logCapture({
+      ...base,
+      merchant: result.merchant,
+      amount: result.amount,
+      outcome: "invalid",
+      reason: result.reason ?? "unknown",
+    }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, initialResolved, settled, rawUrl, paramsSig]);
 
   const msg: Record<Status, string> = {
     working: "Saving…",
@@ -69,12 +117,26 @@ export default function Capture() {
         {!!label && <Text style={s.sub}>{label}</Text>}
         {status === "invalid" && (
           <Text style={s.debug} selectable>
-            {"Received:\n" + (rawUrl ?? "(no url)") + "\n\nmerchant: " + JSON.stringify(merchant ?? null) + "\namount: " + JSON.stringify(all.amount ?? null)}
+            {"Received:\n" +
+              (rawUrl ?? "(no url)") +
+              "\n\nparams: " +
+              paramsSig +
+              "\nmerchant: " +
+              JSON.stringify(result.merchant) +
+              "\namount: " +
+              JSON.stringify(result.amount) +
+              "\nreason: " +
+              (result.reason ?? "")}
           </Text>
         )}
         {status !== "working" && (
           <TouchableOpacity style={s.btn} onPress={() => router.replace("/")}>
             <Text style={s.btnText}>Open dashboard</Text>
+          </TouchableOpacity>
+        )}
+        {status === "invalid" && (
+          <TouchableOpacity onPress={() => router.replace("/diagnostics" as Href)} style={{ marginTop: 14 }}>
+            <Text style={{ color: C.blue, fontWeight: "600" }}>View capture log</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -89,5 +151,5 @@ const s = StyleSheet.create({
   sub: { fontSize: 16, color: C.textSub, marginTop: 8 },
   debug: { marginTop: 20, fontSize: 12, color: C.textSub, fontFamily: "Courier", alignSelf: "stretch" },
   btn: { marginTop: 28, backgroundColor: C.blue, borderRadius: 14, paddingHorizontal: 22, paddingVertical: 13 },
-  btnText: { color: "#FFF", fontWeight: "700", fontSize: 15 },
+  btnText: { color: "#FFF", fontWeight: "700", fontSize: 16 },
 });

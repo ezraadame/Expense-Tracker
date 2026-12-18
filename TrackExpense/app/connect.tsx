@@ -1,4 +1,5 @@
-import { router } from "expo-router";
+import { router, type Href } from "expo-router";
+import { useExpenses } from "@/context/expenses";
 import * as Linking from "expo-linking";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -9,14 +10,17 @@ const C = {
 };
 
 const STEPS = [
-  "Open the Shortcuts app → Automation tab → tap +.",
-  "Choose “Transaction”. Under Card, select your Chase card. Leave Merchant/Category/Amount on “Any”. Tap Next.",
-  "Add the action “Open URLs” (not “Open App”).",
-  "Set the URL to: trackexpense://capture?merchant=  — then tap the variable picker and insert Shortcut Input → Merchant. Type &amount= and insert Shortcut Input → Amount.",
-  "Tap Next, set “Run Immediately” (turn off “Notify When Run”), and tap Done.",
+  "Open Shortcuts → Automation → +. Choose “Transaction” (called “Wallet” on iOS 26). Select ONLY your Chase card, then Next.",
+  "First action — your safety net: “Append to Note” (or Add to Note) with Current Date, Merchant and Amount. After a real payment, this note proves whether the trigger fired and what it provided.",
+  "Add a Text action. Tap the variable bar, tap “Shortcut Input”, then tap it again in the popup and pick “Merchant”. Add a second “URL Encode” action after it.",
+  "Repeat for “Amount”: a Text action containing Shortcut Input → Amount, followed by “URL Encode”.",
+  "Add a Text action: trackexpense://capture?merchant=  then insert the encoded Merchant result, type &amount= and insert the encoded Amount result. Variables must appear as coloured chips, not plain text.",
+  "Add “Open URLs” and pass it that Text. Tap Next, choose “Run Immediately”, and Done.",
 ];
 
 export default function Connect() {
+  const { captureLog } = useExpenses();
+  const last = captureLog[0];
   function test() {
     Linking.openURL(Linking.createURL("capture", { queryParams: { merchant: "Test Coffee", amount: "4.75" } }));
   }
@@ -29,8 +33,8 @@ export default function Connect() {
         </TouchableOpacity>
         <Text style={s.title}>Auto-track Chase</Text>
         <Text style={s.lead}>
-          With your Chase card in Apple Wallet, every purchase can add itself here the moment you tap to pay.
-          One-time setup, about two minutes:
+          With your Chase card in Apple Wallet, tap-to-pay purchases can add themselves here.
+          One-time setup, about five minutes:
         </Text>
 
         {STEPS.map((t, i) => (
@@ -41,12 +45,20 @@ export default function Connect() {
         ))}
 
         <Text style={s.note}>
-          iOS opens TrackExpense briefly each time a purchase is captured. Purchases not made through Apple Wallet
-          (like typing a card number online) aren’t seen by this method — add those manually with +.
+          Be aware: Apple’s Wallet trigger is not fully reliable — it can fire late or not at all (a known iOS issue), and iOS may refuse to open an app while the phone is locked. Treat this as a best-effort helper. Online purchases and anything not paid through Wallet won’t be captured — add those with +. Bank-linked sync is the dependable path and is coming next.
         </Text>
 
         <TouchableOpacity style={s.btn} onPress={test}>
           <Text style={s.btnText}>Send a test transaction</Text>
+        </TouchableOpacity>
+
+        <Text style={s.last}>
+          {last
+            ? `Last capture: ${new Date(last.at).toLocaleString()} · ${last.outcome}${last.reason ? ` (${last.reason})` : ""}`
+            : "No captures received yet."}
+        </Text>
+        <TouchableOpacity onPress={() => router.push("/diagnostics" as Href)} style={{ alignItems: "center", marginTop: 12 }}>
+          <Text style={s.link}>Troubleshooting: view capture log</Text>
         </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
@@ -68,5 +80,7 @@ const s = StyleSheet.create({
   stepText: { flex: 1, fontSize: 14, color: C.text, lineHeight: 20 },
   note: { fontSize: 13, color: C.textSub, lineHeight: 18, marginTop: 8, marginBottom: 24 },
   btn: { backgroundColor: C.blue, borderRadius: 16, paddingVertical: 15, alignItems: "center" },
+  last: { fontSize: 13, color: C.textSub, textAlign: "center", marginTop: 18 },
+  link: { fontSize: 14, color: C.blue, fontWeight: "600" },
   btnText: { color: "#FFF", fontWeight: "700", fontSize: 16 },
 });

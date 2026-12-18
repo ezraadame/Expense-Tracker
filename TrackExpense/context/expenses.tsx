@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 
 export type Transaction = {
   id: string;
@@ -25,7 +25,25 @@ export type BudgetCycle = {
   cycleSpent: number;
 };
 
+export type CaptureOutcome = "added" | "duplicate" | "invalid";
+
+export type CaptureLogEntry = {
+  id: string;
+  at: string;
+  rawUrl: string | null;
+  params: Record<string, string>;
+  merchant: string | null;
+  amount: number | null;
+  outcome: CaptureOutcome;
+  reason: string;
+};
+
+const CAPTURE_LOG_MAX = 30;
+
 type ContextType = {
+  captureLog: CaptureLogEntry[];
+  logCapture: (entry: Omit<CaptureLogEntry, "id" | "at">) => Promise<void>;
+  clearCaptureLog: () => Promise<void>;
   transactions: Transaction[];
   history: PaymentRecord[];
   cycle: BudgetCycle | null;
@@ -49,24 +67,70 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
   const [cycle, setCycle] = useState<BudgetCycle | null>(null);
   const [cycleHistory, setCycleHistory] = useState<BudgetCycle[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [captureLog, setCaptureLog] = useState<CaptureLogEntry[]>([]);
+  // Source of truth for the log between renders; only usable once the initial load finished.
+  const logRef = useRef<CaptureLogEntry[]>([]);
+  const readyResolve = useRef<() => void>(() => {});
+  const ready = useRef<Promise<void>>(new Promise<void>((r) => { readyResolve.current = r; }));
+  const logWrite = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     (async () => {
       try {
-        const [txRaw, histRaw, cycleRaw, cycleHistRaw] = await Promise.all([
+        const [txRaw, histRaw, cycleRaw, cycleHistRaw, logRaw] = await Promise.all([
           AsyncStorage.getItem("transactions"),
           AsyncStorage.getItem("history"),
           AsyncStorage.getItem("cycle"),
           AsyncStorage.getItem("cycleHistory"),
+          AsyncStorage.getItem("captureLog"),
         ]);
         if (txRaw) setTransactions(JSON.parse(txRaw));
         if (histRaw) setHistory(JSON.parse(histRaw));
         if (cycleRaw) setCycle(JSON.parse(cycleRaw));
         if (cycleHistRaw) setCycleHistory(JSON.parse(cycleHistRaw));
+        if (logRaw) {
+          const parsed = JSON.parse(logRaw);
+          if (Array.isArray(parsed)) {
+            logRef.current = parsed.slice(0, CAPTURE_LOG_MAX);
+            setCaptureLog(logRef.current);
+          }
+        }
       } catch {}
       setLoaded(true);
+      readyResolve.current();
     })();
   }, []);
+
+  // Record every visit to /capture. Waits for the initial load so stored data is never overwritten,
+  // and serializes writes so concurrent calls cannot clobber each other.
+  async function logCapture(entry: Omit<CaptureLogEntry, "id" | "at">) {
+    await ready.current;
+    const now = Date.now();
+    const full: CaptureLogEntry = {
+      ...entry,
+      id: `${now}-${Math.random().toString(36).slice(2, 8)}`,
+      at: new Date(now).toISOString(),
+    };
+    logRef.current = [full, ...logRef.current].slice(0, CAPTURE_LOG_MAX);
+    const snapshot = logRef.current;
+    setCaptureLog(snapshot);
+    logWrite.current = logWrite.current
+      .catch(() => {})
+      .then(() => AsyncStorage.setItem("captureLog", JSON.stringify(snapshot)));
+    try {
+      await logWrite.current;
+    } catch {}
+  }
+
+  async function clearCaptureLog() {
+    await ready.current;
+    logRef.current = [];
+    setCaptureLog([]);
+    logWrite.current = logWrite.current.catch(() => {}).then(() => AsyncStorage.removeItem("captureLog"));
+    try {
+      await logWrite.current;
+    } catch {}
+  }
 
   async function addTransaction(name: string, amount: number) {
     const tx: Transaction = {
@@ -178,6 +242,9 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
   return (
     <ExpensesContext.Provider
       value={{
+        captureLog,
+        logCapture,
+        clearCaptureLog,
         transactions,
         history,
         cycle,

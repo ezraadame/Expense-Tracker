@@ -41,3 +41,11 @@ app-example
 # generated native folders
 /ios
 /android
+
+# secrets: never commit
+.env
+.env.*
+!.env.example
+supabase/.env
+supabase/.temp/
+*.secret

@@ -75,6 +75,7 @@ type ContextType = {
   transactions: Transaction[];
   payments: Payment[];
   budget: number;
+  setBudget: (amount: number) => Promise<void>;
   unpaidBalance: number;
   monthlySpent: number;
   todaySpent: number;
@@ -87,24 +88,32 @@ type ContextType = {
 
 const ExpensesContext = createContext<ContextType>(null!);
 
-const BUDGET = 500;
+const DEFAULT_BUDGET = 500;
 
 export function ExpensesProvider({ children }: { children: React.ReactNode }) {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
+  const [budget, setBudgetState] = useState<number>(DEFAULT_BUDGET);
 
   useEffect(() => {
     (async () => {
       try {
-        const [txRaw, pyRaw] = await Promise.all([
+        const [txRaw, pyRaw, budgetRaw] = await Promise.all([
           AsyncStorage.getItem("transactions"),
           AsyncStorage.getItem("payments"),
+          AsyncStorage.getItem("budget"),
         ]);
         if (txRaw) setTransactions(JSON.parse(txRaw));
         if (pyRaw) setPayments(JSON.parse(pyRaw));
+        if (budgetRaw) setBudgetState(JSON.parse(budgetRaw));
       } catch {}
     })();
   }, []);
+
+  async function setBudget(amount: number) {
+    setBudgetState(amount);
+    await AsyncStorage.setItem("budget", JSON.stringify(amount));
+  }
 
   async function persist(txs: Transaction[], pays: Payment[]) {
     await Promise.all([
@@ -189,7 +198,8 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
       value={{
         transactions,
         payments,
-        budget: BUDGET,
+        budget,
+        setBudget,
         unpaidBalance,
         monthlySpent,
         todaySpent,

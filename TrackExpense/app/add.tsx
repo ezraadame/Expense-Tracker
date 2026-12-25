@@ -54,16 +54,12 @@ export default function AddTransaction() {
       Alert.alert("Select a category", "Choose a category for this transaction.");
       return;
     }
-    if (!card) {
-      Alert.alert("Select a card", "Which Chase card did you use?");
-      return;
-    }
 
     setSaving(true);
     await addTransaction({
       merchant: merchant.trim(),
       category,
-      card,
+      card: card ?? undefined,
       amount: parsed,
       date: new Date().toISOString(),
       note: note.trim() || undefined,
@@ -134,7 +130,7 @@ export default function AddTransaction() {
 
           {/* Card */}
           <View style={s.field}>
-            <Text style={s.fieldLabel}>Card</Text>
+            <Text style={s.fieldLabel}>Card <Text style={s.optional}>(optional)</Text></Text>
             <View style={s.categoryGrid}>
               {CARDS.map((c) => {
                 const selected = card === c.id;

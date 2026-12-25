@@ -3,6 +3,7 @@ import { C } from "@/constants/colors";
 import { router } from "expo-router";
 import {
   Alert,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -27,6 +28,7 @@ export default function Dashboard() {
   const {
     transactions,
     budget,
+    setBudget,
     unpaidBalance,
     monthlySpent,
     todaySpent,
@@ -64,6 +66,38 @@ export default function Dashboard() {
     );
   }
 
+  function applyBudgetInput(text?: string) {
+    const parsed = parseFloat((text ?? "").replace(/[^0-9.]/g, ""));
+    if (!parsed || parsed <= 0) {
+      Alert.alert("Enter an amount", "Please enter a valid dollar amount.");
+      return;
+    }
+    setBudget(parsed);
+  }
+
+  function handleEditBudget() {
+    if (Platform.OS !== "ios") {
+      // Alert.prompt (free-text input) is iOS-only; this app currently only
+      // ships on iOS, but guard against a silent no-op if that ever changes.
+      Alert.alert(
+        "Not supported",
+        "Editing the budget requires iOS. This app doesn't yet have an Android input screen for it."
+      );
+      return;
+    }
+    Alert.prompt(
+      "Monthly Budget",
+      "Enter your new monthly budget amount.",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Save", onPress: applyBudgetInput },
+      ],
+      "plain-text",
+      String(budget),
+      "decimal-pad"
+    );
+  }
+
   return (
     <SafeAreaView style={s.safe} edges={["top"]}>
       <ScrollView
@@ -94,47 +128,48 @@ export default function Dashboard() {
           </Text>
         )}
 
-        {/* Per-card balances */}
-        {cardBalances.map((cb) => (
-          <View
-            key={cb.id}
-            style={[s.primaryCard, { backgroundColor: cb.color + "1A", borderColor: cb.color + "55" }]}
-          >
-            <View style={s.cardTitleRow}>
-              <View style={[s.cardDotLg, { backgroundColor: cb.color }]} />
-              <Text style={[s.primaryLabel, { color: cb.color }]}>{cb.shortLabel}</Text>
+        {/* Per-card balances — compact rows, not full hero cards */}
+        <View style={s.card}>
+          <Text style={s.cardLabel}>Your Cards</Text>
+          {cardBalances.map((cb, i) => (
+            <View key={cb.id} style={[s.cardRow, i > 0 && s.cardRowBorder]}>
+              <View style={s.cardRowLeft}>
+                <View style={[s.cardDotSm, { backgroundColor: cb.color }]} />
+                <Text style={s.cardRowLabel}>{cb.shortLabel}</Text>
+              </View>
+              <View style={s.cardRowRight}>
+                <Text style={s.cardRowAmount}>${fmt(cb.unpaid)}</Text>
+                <TouchableOpacity
+                  onPress={() => handlePayCard(cb.id, cb.label, cb.unpaid)}
+                  disabled={cb.unpaid === 0}
+                  hitSlop={{ top: 16, bottom: 16, left: 12, right: 12 }}
+                  style={s.cardRowPayTarget}
+                >
+                  <Text style={[s.cardRowPay, cb.unpaid === 0 && { color: C.textSub }]}>
+                    {cb.unpaid === 0 ? "Paid ✓" : "Pay"}
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
-            <Text style={s.primaryAmount}>${fmt(cb.unpaid)}</Text>
-            <Text style={s.primarySub}>
-              {cb.unpaid === 0
-                ? "All caught up — no pending charges"
-                : `$${fmt(cb.monthSpent)} spent this month`}
-            </Text>
-
-            <TouchableOpacity
-              style={[s.payBtn, cb.unpaid === 0 ? s.payBtnDisabled : { backgroundColor: cb.color }]}
-              onPress={() => handlePayCard(cb.id, cb.label, cb.unpaid)}
-              disabled={cb.unpaid === 0}
-            >
-              <Text style={[s.payBtnText, cb.unpaid === 0 && { color: C.textSub }]}>
-                {cb.unpaid === 0 ? "All Paid ✓" : `Pay $${fmt(cb.unpaid)}`}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        ))}
+          ))}
+        </View>
 
         {/* Monthly Budget */}
         <View style={s.card}>
           <View style={s.row}>
             <Text style={s.cardLabel}>Monthly Budget</Text>
-            <Text
-              style={[
-                s.cardValue,
-                { color: budgetOver ? C.red : C.orange },
-              ]}
-            >
-              ${fmt(monthlySpent)} <Text style={s.cardValueSub}>/ ${budget}</Text>
-            </Text>
+            <View style={s.budgetValueRow}>
+              <Text style={[s.cardValue, { color: budgetOver ? C.red : C.orange }]}>
+                ${fmt(monthlySpent)}
+              </Text>
+              <TouchableOpacity
+                onPress={handleEditBudget}
+                hitSlop={{ top: 12, bottom: 12, left: 4, right: 12 }}
+                style={s.budgetEditTarget}
+              >
+                <Text style={s.cardValueSub}>/ ${fmt(budget)} ✎</Text>
+              </TouchableOpacity>
+            </View>
           </View>
           <View style={s.track}>
             <View
@@ -273,29 +308,24 @@ const s = StyleSheet.create({
   overviewSub: { fontSize: 12, color: C.textSub, marginBottom: 14 },
   unassignedNote: { fontSize: 12, color: C.orange, marginBottom: 14 },
 
-  // Per-card balance tiles
-  cardTitleRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 },
-  cardDotLg: { width: 10, height: 10, borderRadius: 5 },
-
-  // Primary card
-  primaryCard: {
-    backgroundColor: C.card,
-    borderRadius: 24,
-    padding: 24,
-    marginBottom: 14,
-    borderWidth: 1,
-  },
-  primaryLabel: { fontSize: 12, color: C.textSub, letterSpacing: 0.5, textTransform: "uppercase" },
-  primaryAmount: { fontSize: 48, fontWeight: "800", color: C.text, letterSpacing: -2, marginTop: 4, marginBottom: 4 },
-  primarySub: { fontSize: 13, color: C.textSub, marginBottom: 20 },
-  payBtn: {
-    backgroundColor: C.blue,
-    borderRadius: 14,
-    paddingVertical: 14,
+  // Per-card balance rows (compact — same weight as the budget card below)
+  cardRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
     alignItems: "center",
+    paddingVertical: 10,
   },
-  payBtnDisabled: { backgroundColor: "#E2E8F0" },
-  payBtnText: { fontSize: 15, fontWeight: "700", color: "#FFF" },
+  cardRowBorder: {
+    borderTopWidth: 1,
+    borderTopColor: C.cardBorder,
+  },
+  cardRowLeft: { flexDirection: "row", alignItems: "center", gap: 8 },
+  cardRowRight: { flexDirection: "row", alignItems: "center", gap: 14 },
+  cardDotSm: { width: 8, height: 8, borderRadius: 4 },
+  cardRowLabel: { fontSize: 14, color: C.text, fontWeight: "500" },
+  cardRowAmount: { fontSize: 15, color: C.text, fontWeight: "700" },
+  cardRowPay: { fontSize: 13, color: C.blue, fontWeight: "700" },
+  cardRowPayTarget: { paddingVertical: 4 },
 
   // Budget card
   card: {
@@ -310,6 +340,8 @@ const s = StyleSheet.create({
   cardLabel: { fontSize: 14, color: C.textSub, fontWeight: "500" },
   cardValue: { fontSize: 16, fontWeight: "700" },
   cardValueSub: { fontSize: 13, color: C.textSub, fontWeight: "400" },
+  budgetValueRow: { flexDirection: "row", alignItems: "baseline", gap: 4 },
+  budgetEditTarget: { paddingVertical: 4 },
   track: {
     height: 5, backgroundColor: "#E2E8F0",
     borderRadius: 3, overflow: "hidden", marginBottom: 8,

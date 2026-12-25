@@ -106,6 +106,7 @@ type ContextType = {
   budget: number | null;
   setBudget: (amount: number) => Promise<void>;
   clearBudget: () => Promise<void>;
+  resetAllData: () => Promise<void>;
   unpaidBalance: number;
   monthlySpent: number;
   todaySpent: number;
@@ -165,6 +166,15 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
   async function clearBudget() {
     setBudgetState(null);
     await AsyncStorage.removeItem("budget");
+  }
+
+  // Wipes everything — transactions, payments, and the budget — back to a
+  // fresh-install state. Used to clear out test data from this screen.
+  async function resetAllData() {
+    setTransactions([]);
+    setPayments([]);
+    setBudgetState(null);
+    await AsyncStorage.multiRemove(["transactions", "payments", "budget"]);
   }
 
   async function persist(txs: Transaction[], pays: Payment[]) {
@@ -265,6 +275,7 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
         budget,
         setBudget,
         clearBudget,
+        resetAllData,
         unpaidBalance,
         monthlySpent,
         todaySpent,

@@ -163,9 +163,18 @@ export default function Dashboard() {
         showsVerticalScrollIndicator={false}
       >
         {/* Header */}
-        <View style={s.header}>
-          <Text style={s.greeting}>{todayLabel()}</Text>
-          <Text style={s.title}>TrackExpense</Text>
+        <View style={s.headerRow}>
+          <View>
+            <Text style={s.greeting}>{todayLabel()}</Text>
+            <Text style={s.title}>TrackExpense</Text>
+          </View>
+          <TouchableOpacity
+            onPress={() => router.push("/about")}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            style={s.settingsBtn}
+          >
+            <Text style={s.settingsIcon}>⚙</Text>
+          </TouchableOpacity>
         </View>
 
         {/* Hero — total unpaid across every bucket */}
@@ -415,9 +424,25 @@ const s = StyleSheet.create({
   content: { paddingHorizontal: 20, paddingTop: 10 },
 
   // Header
-  header: { marginBottom: 20 },
+  headerRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    marginBottom: 20,
+  },
   greeting: { fontSize: 13, color: C.textSub },
   title: { fontSize: 28, fontWeight: "800", color: C.text, letterSpacing: -0.5, marginTop: 2 },
+  settingsBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: C.card,
+    borderWidth: 1,
+    borderColor: C.cardBorder,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  settingsIcon: { fontSize: 16, color: C.textSub },
 
   // Hero — total unpaid
   hero: {

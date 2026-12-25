@@ -46,11 +46,11 @@ export default function Dashboard() {
     setBudget,
     clearBudget,
     unpaidBalance,
-    monthlySpent,
     todaySpent,
     budgetPct,
     budgetOver,
     budgetRemaining,
+    budgetOverAmount,
     cardBalances,
     groupBalances,
     unassignedUnpaid,
@@ -191,17 +191,19 @@ export default function Dashboard() {
           )}
         </View>
 
-        {/* Monthly Budget */}
+        {/* Budget — a flexible figure you manage yourself, tracked against
+            your total unpaid balance (not a calendar-month cycle, for now) */}
         {budget === null ? (
           <TouchableOpacity
             style={s.card}
             onPress={handleEditBudget}
             activeOpacity={0.8}
           >
-            <Text style={s.cardLabel}>Monthly Budget</Text>
+            <Text style={s.cardLabel}>Budget</Text>
             <Text style={s.budgetInviteTitle}>Set a Budget</Text>
             <Text style={s.budgetInviteSub}>
-              Add a monthly limit to see how this month&apos;s spending is tracking.
+              Set a target to track against your unpaid balance. Edit or
+              remove it anytime.
             </Text>
             <View style={s.budgetInviteCta}>
               <Text style={s.budgetInviteCtaText}>Set Budget</Text>
@@ -210,7 +212,7 @@ export default function Dashboard() {
         ) : (
           <View style={s.card}>
             <View style={s.cardHeaderRow}>
-              <Text style={s.cardLabel}>Monthly Budget</Text>
+              <Text style={s.cardLabel}>Budget</Text>
               <View style={s.budgetActions}>
                 <TouchableOpacity
                   onPress={handleEditBudget}
@@ -231,7 +233,7 @@ export default function Dashboard() {
 
             <View style={s.budgetValueRow}>
               <Text style={[s.budgetSpent, budgetOver && { color: C.red }]}>
-                ${fmt(monthlySpent)}
+                ${fmt(unpaidBalance)}
               </Text>
               <Text style={s.budgetOf}>/ ${fmt(budget)}</Text>
             </View>
@@ -250,8 +252,8 @@ export default function Dashboard() {
 
             <Text style={[s.budgetRemaining, budgetOver && { color: C.red }]}>
               {budgetOver
-                ? `$${fmt(monthlySpent - budget)} over budget`
-                : `$${fmt(budgetRemaining)} remaining this month`}
+                ? `$${fmt(budgetOverAmount)} over budget`
+                : `$${fmt(budgetRemaining)} remaining`}
             </Text>
           </View>
         )}
@@ -377,8 +379,8 @@ export default function Dashboard() {
                 ]}
               >
                 {budgetOver
-                  ? `$${fmt(monthlySpent - budget)} over budget this month`
-                  : "On track this month"}
+                  ? `$${fmt(budgetOverAmount)} over budget`
+                  : "On track"}
               </Text>
             </View>
           )}

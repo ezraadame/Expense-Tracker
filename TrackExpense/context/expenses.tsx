@@ -116,6 +116,8 @@ type ContextType = {
   budgetOver: boolean;
   /** 0 when no budget is set. */
   budgetRemaining: number;
+  /** 0 when no budget is set or not over. */
+  budgetOverAmount: number;
   /** The three real Chase cards. */
   cardBalances: CardBalance[];
   /** The Unassigned bucket, shaped exactly like a card balance. */
@@ -243,11 +245,15 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
     .filter((t) => t.date >= todayStart)
     .reduce((s, t) => s + t.amount, 0);
 
+  // Budget is tracked against the total unpaid balance, not calendar-month
+  // spending — the user wants a flexible, manually-managed figure for now
+  // rather than a monthly-cycle budget (that's a possible future feature).
   const budgetPct =
-    budget && budget > 0 ? Math.min(monthlySpent / budget, 1) : 0;
-  const budgetOver = budget !== null && budget > 0 && monthlySpent > budget;
+    budget && budget > 0 ? Math.min(unpaidBalance / budget, 1) : 0;
+  const budgetOver = budget !== null && budget > 0 && unpaidBalance > budget;
   const budgetRemaining =
-    budget && budget > 0 ? Math.max(budget - monthlySpent, 0) : 0;
+    budget && budget > 0 ? Math.max(budget - unpaidBalance, 0) : 0;
+  const budgetOverAmount = budget !== null ? Math.max(unpaidBalance - budget, 0) : 0;
 
   function balanceFor(info: CardInfo): CardBalance {
     const cardTxs = transactions.filter(
@@ -282,6 +288,7 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
         budgetPct,
         budgetOver,
         budgetRemaining,
+        budgetOverAmount,
         cardBalances,
         unassignedBalance,
         groupBalances,

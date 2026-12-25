@@ -22,10 +22,12 @@ export const CATEGORIES: { label: Category; icon: string }[] = [
 
 export type CardId = "freedom-unlimited" | "sapphire-preferred" | "prime-visa";
 
+// Colors are chosen to stay legible as text/icons on the app's light
+// background, not just as decorative tints.
 export const CARDS: { id: CardId; label: string; shortLabel: string; color: string }[] = [
   { id: "freedom-unlimited", label: "Chase Freedom Unlimited", shortLabel: "Freedom Unlimited", color: "#2563EB" },
-  { id: "sapphire-preferred", label: "Chase Sapphire Preferred", shortLabel: "Sapphire Preferred", color: "#818CF8" },
-  { id: "prime-visa", label: "Chase Prime Visa", shortLabel: "Prime Visa", color: "#FF9900" },
+  { id: "sapphire-preferred", label: "Chase Sapphire Preferred", shortLabel: "Sapphire Preferred", color: "#4F46E5" },
+  { id: "prime-visa", label: "Chase Prime Visa", shortLabel: "Prime Visa", color: "#B45309" },
 ];
 
 export function getCard(id?: CardId) {

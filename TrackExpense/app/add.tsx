@@ -1,4 +1,5 @@
 import { CARDS, CardId, CATEGORIES, Category, useExpenses } from "@/context/expenses";
+import { C } from "@/constants/colors";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -13,19 +14,6 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-
-const C = {
-  bg: "#070B14",
-  card: "#0D1526",
-  cardBorder: "rgba(255,255,255,0.07)",
-  blue: "#2563EB",
-  blueBright: "#60A5FA",
-  orange: "#FBBF24",
-  text: "#F1F5F9",
-  textSub: "#475569",
-  inputBg: "#111827",
-  inputBorder: "rgba(255,255,255,0.1)",
-};
 
 export default function AddTransaction() {
   const { addTransaction, suggestCardForMerchant } = useExpenses();
@@ -121,7 +109,7 @@ export default function AddTransaction() {
               value={amount}
               onChangeText={handleAmountChange}
               placeholder="0.00"
-              placeholderTextColor="rgba(255,255,255,0.15)"
+              placeholderTextColor="rgba(15, 23, 42, 0.25)"
               keyboardType="decimal-pad"
               returnKeyType="next"
               onSubmitEditing={() => merchantRef.current?.focus()}
@@ -245,7 +233,7 @@ const s = StyleSheet.create({
     alignItems: "center",
     marginBottom: 36,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.08)",
+    borderBottomColor: C.cardBorder,
     paddingBottom: 16,
   },
   currencySymbol: {

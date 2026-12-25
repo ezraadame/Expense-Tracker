@@ -1,4 +1,5 @@
 import { CardId, getCard, UNASSIGNED_CARD, useExpenses } from "@/context/expenses";
+import { C } from "@/constants/colors";
 import { router } from "expo-router";
 import {
   Alert,
@@ -9,19 +10,6 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-
-const C = {
-  bg: "#070B14",
-  card: "#0D1526",
-  cardBorder: "rgba(255,255,255,0.07)",
-  blue: "#2563EB",
-  blueBright: "#60A5FA",
-  orange: "#FBBF24",
-  text: "#F1F5F9",
-  textSub: "#475569",
-  green: "#34D399",
-  red: "#F87171",
-};
 
 function fmt(n: number) {
   return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -124,7 +112,7 @@ export default function Dashboard() {
             </Text>
 
             <TouchableOpacity
-              style={[s.payBtn, cb.unpaid === 0 && s.payBtnDisabled, { backgroundColor: cb.unpaid === 0 ? "rgba(255,255,255,0.08)" : cb.color }]}
+              style={[s.payBtn, cb.unpaid === 0 ? s.payBtnDisabled : { backgroundColor: cb.color }]}
               onPress={() => handlePayCard(cb.id, cb.label, cb.unpaid)}
               disabled={cb.unpaid === 0}
             >
@@ -291,22 +279,23 @@ const s = StyleSheet.create({
 
   // Primary card
   primaryCard: {
-    backgroundColor: C.blue,
+    backgroundColor: C.card,
     borderRadius: 24,
     padding: 24,
     marginBottom: 14,
+    borderWidth: 1,
   },
-  primaryLabel: { fontSize: 12, color: "rgba(255,255,255,0.65)", letterSpacing: 0.5, textTransform: "uppercase" },
-  primaryAmount: { fontSize: 48, fontWeight: "800", color: "#FFF", letterSpacing: -2, marginTop: 4, marginBottom: 4 },
-  primarySub: { fontSize: 13, color: "rgba(255,255,255,0.65)", marginBottom: 20 },
+  primaryLabel: { fontSize: 12, color: C.textSub, letterSpacing: 0.5, textTransform: "uppercase" },
+  primaryAmount: { fontSize: 48, fontWeight: "800", color: C.text, letterSpacing: -2, marginTop: 4, marginBottom: 4 },
+  primarySub: { fontSize: 13, color: C.textSub, marginBottom: 20 },
   payBtn: {
-    backgroundColor: "#FFF",
+    backgroundColor: C.blue,
     borderRadius: 14,
     paddingVertical: 14,
     alignItems: "center",
   },
-  payBtnDisabled: { backgroundColor: "rgba(255,255,255,0.2)" },
-  payBtnText: { fontSize: 15, fontWeight: "700", color: C.blue },
+  payBtnDisabled: { backgroundColor: "#E2E8F0" },
+  payBtnText: { fontSize: 15, fontWeight: "700", color: "#FFF" },
 
   // Budget card
   card: {
@@ -322,7 +311,7 @@ const s = StyleSheet.create({
   cardValue: { fontSize: 16, fontWeight: "700" },
   cardValueSub: { fontSize: 13, color: C.textSub, fontWeight: "400" },
   track: {
-    height: 5, backgroundColor: "rgba(255,255,255,0.06)",
+    height: 5, backgroundColor: "#E2E8F0",
     borderRadius: 3, overflow: "hidden", marginBottom: 8,
   },
   trackFill: { height: "100%", borderRadius: 3 },

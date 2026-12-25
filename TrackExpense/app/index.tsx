@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import { C } from "@/constants/colors";
 import {
   CardId,
@@ -173,7 +174,7 @@ export default function Dashboard() {
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
             style={s.settingsBtn}
           >
-            <Text style={s.settingsIcon}>⚙</Text>
+            <Ionicons name="settings-outline" size={18} color={C.textSub} />
           </TouchableOpacity>
         </View>
 
@@ -349,13 +350,18 @@ export default function Dashboard() {
                         shortDate(tx.date),
                       ].filter(Boolean) as string[];
                       return (
-                        <View key={tx.id} style={s.txRow}>
+                        <TouchableOpacity
+                          key={tx.id}
+                          style={s.txRow}
+                          onPress={() => router.push(`/add?id=${tx.id}`)}
+                          activeOpacity={0.7}
+                        >
                           <View style={s.txLeft}>
                             <Text style={s.txMerchant}>{tx.merchant}</Text>
                             <Text style={s.txMeta}>{meta.join(" · ")}</Text>
                           </View>
                           <Text style={s.txAmount}>${fmt(tx.amount)}</Text>
-                        </View>
+                        </TouchableOpacity>
                       );
                     })}
                 </View>
@@ -368,19 +374,10 @@ export default function Dashboard() {
         <View style={s.section}>
           <Text style={s.sectionTitle}>Payment History</Text>
 
-          {budget !== null && (
-            <View
-              style={[s.statusPill, budgetOver ? s.statusPillOver : s.statusPillOk]}
-            >
-              <Text
-                style={[
-                  s.statusPillText,
-                  { color: budgetOver ? C.redDeep : C.greenDeep },
-                ]}
-              >
-                {budgetOver
-                  ? `$${fmt(budgetOverAmount)} over budget`
-                  : "On track"}
+          {budgetOver && (
+            <View style={[s.statusPill, s.statusPillOver]}>
+              <Text style={[s.statusPillText, { color: C.redDeep }]}>
+                ${fmt(budgetOverAmount)} over budget
               </Text>
             </View>
           )}
@@ -444,7 +441,6 @@ const s = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
-  settingsIcon: { fontSize: 16, color: C.textSub },
 
   // Hero — total unpaid
   hero: {
@@ -459,7 +455,7 @@ const s = StyleSheet.create({
     elevation: 8,
   },
   heroLabel: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: "700",
     letterSpacing: 1.2,
     color: "rgba(255,255,255,0.72)",
@@ -471,13 +467,13 @@ const s = StyleSheet.create({
     letterSpacing: -1.5,
     marginTop: 6,
   },
-  heroCaption: { fontSize: 13, color: "rgba(255,255,255,0.78)", marginTop: 2 },
+  heroCaption: { fontSize: 14, color: "rgba(255,255,255,0.78)", marginTop: 2 },
   heroDivider: {
     height: 1,
     backgroundColor: "rgba(255,255,255,0.18)",
     marginVertical: 14,
   },
-  heroMeta: { fontSize: 12, color: "rgba(255,255,255,0.70)", marginTop: 2 },
+  heroMeta: { fontSize: 13, color: "rgba(255,255,255,0.70)", marginTop: 2 },
 
   // Generic card container (budget)
   card: {
@@ -644,7 +640,6 @@ const s = StyleSheet.create({
     paddingVertical: 6,
     marginBottom: 12,
   },
-  statusPillOk: { backgroundColor: C.greenSoft, borderColor: C.greenBorder },
   statusPillOver: { backgroundColor: C.redSoft, borderColor: C.redBorder },
   statusPillText: { fontSize: 12, fontWeight: "700" },
   payRow: {
@@ -684,8 +679,8 @@ const s = StyleSheet.create({
     width: 56, height: 56, borderRadius: 28,
     backgroundColor: C.blue,
     justifyContent: "center", alignItems: "center",
-    shadowColor: C.blue, shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.5, shadowRadius: 16, elevation: 12,
+    shadowColor: C.blue, shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15, shadowRadius: 10, elevation: 4,
   },
   fabText: { color: "#FFF", fontSize: 28, fontWeight: "300", lineHeight: 32 },
 });

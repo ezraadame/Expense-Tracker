@@ -126,7 +126,13 @@ type ContextType = {
   groupBalances: CardBalance[];
   unassignedUnpaid: number;
   unpaidTransactions: Transaction[];
+  /** True once the initial AsyncStorage load has finished (success or not). */
+  ready: boolean;
   addTransaction: (t: Omit<Transaction, "id" | "paid">) => Promise<void>;
+  updateTransaction: (
+    id: string,
+    updates: Partial<Omit<Transaction, "id" | "paid" | "date">>
+  ) => Promise<void>;
   payCard: (card: CardId) => Promise<void>;
   suggestCardForMerchant: (merchant: string) => CardId | undefined;
 };
@@ -139,6 +145,7 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
   // No budget until the user sets one — the dashboard shows a "Set a Budget"
   // invite rather than a misleading $0 / broken progress bar.
   const [budget, setBudgetState] = useState<number | null>(null);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -156,7 +163,9 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
             typeof parsed === "number" && parsed > 0 ? parsed : null
           );
         }
-      } catch {}
+      } catch {} finally {
+        setReady(true);
+      }
     })();
   }, []);
 
@@ -189,6 +198,19 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
   async function addTransaction(t: Omit<Transaction, "id" | "paid">) {
     const tx: Transaction = { ...t, id: Date.now().toString(), paid: false };
     const updated = [tx, ...transactions];
+    setTransactions(updated);
+    await persist(updated, payments);
+  }
+
+  // Edits an existing transaction's details in place — doesn't touch its
+  // original date or paid status, just corrects merchant/amount/category/card.
+  async function updateTransaction(
+    id: string,
+    updates: Partial<Omit<Transaction, "id" | "paid" | "date">>
+  ) {
+    const updated = transactions.map((t) =>
+      t.id === id ? { ...t, ...updates } : t
+    );
     setTransactions(updated);
     await persist(updated, payments);
   }
@@ -294,7 +316,9 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
         groupBalances,
         unassignedUnpaid,
         unpaidTransactions,
+        ready,
         addTransaction,
+        updateTransaction,
         payCard,
         suggestCardForMerchant,
       }}

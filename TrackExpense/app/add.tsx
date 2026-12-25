@@ -1,6 +1,6 @@
 import { ALL_CARDS, CardId, CATEGORIES, Category, useExpenses } from "@/context/expenses";
 import { C } from "@/constants/colors";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -16,15 +16,41 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function AddTransaction() {
-  const { addTransaction, suggestCardForMerchant } = useExpenses();
+  const { transactions, ready, addTransaction, updateTransaction, suggestCardForMerchant } =
+    useExpenses();
+  const { id: editId } = useLocalSearchParams<{ id?: string }>();
+  const isEditing = !!editId;
+  const editingTx = isEditing ? transactions.find((t) => t.id === editId) : undefined;
+
   const [amount, setAmount] = useState("");
   const [merchant, setMerchant] = useState("");
   const [category, setCategory] = useState<Category | null>(null);
   const [card, setCard] = useState<CardId | null>(null);
   const [cardTouched, setCardTouched] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
 
   const merchantRef = useRef<TextInput>(null);
+
+  // Fill the form once the transaction being edited has loaded from storage.
+  useEffect(() => {
+    if (!isEditing || hydrated || !editingTx) return;
+    setAmount(String(editingTx.amount));
+    setMerchant(editingTx.merchant);
+    setCategory(editingTx.category ?? null);
+    setCard(editingTx.card ?? "unassigned");
+    setCardTouched(true); // don't let auto-suggest override the loaded value
+    setHydrated(true);
+  }, [isEditing, editingTx, hydrated]);
+
+  // If editing but the transaction can't be found once data has finished
+  // loading (e.g. it was deleted, or all data was reset), bail back out.
+  useEffect(() => {
+    if (isEditing && ready && !editingTx && !hydrated) {
+      Alert.alert("Not found", "This transaction couldn't be found.");
+      router.back();
+    }
+  }, [isEditing, ready, editingTx, hydrated]);
 
   // Auto-fill the card based on the last time this merchant was logged,
   // unless the user has already picked a card themselves this session.
@@ -55,13 +81,22 @@ export default function AddTransaction() {
     }
 
     setSaving(true);
-    await addTransaction({
-      merchant: merchant.trim(),
-      category: category ?? undefined,
-      card,
-      amount: parsed,
-      date: new Date().toISOString(),
-    });
+    if (isEditing && editingTx) {
+      await updateTransaction(editingTx.id, {
+        merchant: merchant.trim(),
+        category: category ?? undefined,
+        card,
+        amount: parsed,
+      });
+    } else {
+      await addTransaction({
+        merchant: merchant.trim(),
+        category: category ?? undefined,
+        card,
+        amount: parsed,
+        date: new Date().toISOString(),
+      });
+    }
     setSaving(false);
     router.back();
   }
@@ -92,7 +127,7 @@ export default function AddTransaction() {
             <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
               <Text style={s.backText}>← Back</Text>
             </TouchableOpacity>
-            <Text style={s.title}>Log Transaction</Text>
+            <Text style={s.title}>{isEditing ? "Edit Transaction" : "Log Transaction"}</Text>
           </View>
 
           {/* Amount */}
@@ -119,7 +154,7 @@ export default function AddTransaction() {
               style={s.input}
               value={merchant}
               onChangeText={setMerchant}
-              placeholder="e.g. Whole Foods, Shell, Netflix"
+              placeholder="Merchant name"
               placeholderTextColor={C.textSub}
               returnKeyType="done"
               autoCapitalize="words"
@@ -187,7 +222,9 @@ export default function AddTransaction() {
             disabled={saving}
             activeOpacity={0.85}
           >
-            <Text style={s.saveBtnText}>{saving ? "Saving…" : "Add to Unpaid"}</Text>
+            <Text style={s.saveBtnText}>
+              {saving ? "Saving…" : isEditing ? "Save Changes" : "Add to Unpaid"}
+            </Text>
           </TouchableOpacity>
 
           <View style={{ height: 40 }} />
@@ -296,10 +333,10 @@ const s = StyleSheet.create({
     alignItems: "center",
     marginTop: 8,
     shadowColor: C.blue,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
-    elevation: 8,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    elevation: 3,
   },
   saveBtnDisabled: { opacity: 0.6 },
   saveBtnText: { fontSize: 16, fontWeight: "700", color: "#FFF" },

@@ -20,10 +20,33 @@ export const CATEGORIES: { label: Category; icon: string }[] = [
   { label: "Other", icon: "📦" },
 ];
 
+export type CardId = "freedom-unlimited" | "sapphire-preferred" | "prime-visa";
+
+export const CARDS: { id: CardId; label: string; shortLabel: string; color: string }[] = [
+  { id: "freedom-unlimited", label: "Chase Freedom Unlimited", shortLabel: "Freedom Unlimited", color: "#2563EB" },
+  { id: "sapphire-preferred", label: "Chase Sapphire Preferred", shortLabel: "Sapphire Preferred", color: "#818CF8" },
+  { id: "prime-visa", label: "Chase Prime Visa", shortLabel: "Prime Visa", color: "#FF9900" },
+];
+
+export function getCard(id?: CardId) {
+  return CARDS.find((c) => c.id === id);
+}
+
+// Transactions logged before card-tagging existed (or never tagged) fall back
+// to this label in the UI instead of crashing or disappearing.
+export const UNASSIGNED_CARD = {
+  label: "Unassigned",
+  shortLabel: "Unassigned",
+  color: "#475569",
+};
+
 export type Transaction = {
   id: string;
   merchant: string;
   category: Category;
+  // Optional for backward compatibility with transactions logged before
+  // card-tagging was added.
+  card?: CardId;
   amount: number;
   date: string; // ISO string
   paid: boolean;
@@ -32,8 +55,18 @@ export type Transaction = {
 
 export type Payment = {
   id: string;
+  card?: CardId;
   amount: number;
   date: string;
+};
+
+export type CardBalance = {
+  id: CardId;
+  label: string;
+  shortLabel: string;
+  color: string;
+  unpaid: number;
+  monthSpent: number;
 };
 
 type ContextType = {
@@ -43,8 +76,11 @@ type ContextType = {
   unpaidBalance: number;
   monthlySpent: number;
   todaySpent: number;
+  cardBalances: CardBalance[];
+  unassignedUnpaid: number;
   addTransaction: (t: Omit<Transaction, "id" | "paid">) => Promise<void>;
-  payAll: () => Promise<void>;
+  payCard: (card: CardId) => Promise<void>;
+  suggestCardForMerchant: (merchant: string) => CardId | undefined;
 };
 
 const ExpensesContext = createContext<ContextType>(null!);
@@ -82,17 +118,31 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
     await persist(updated, payments);
   }
 
-  async function payAll() {
+  // Looks at prior transactions for the most recent exact (case/whitespace
+  // insensitive) merchant match and returns the card used that time, so the
+  // "Add Transaction" screen can auto-fill the card without any bank sync.
+  function suggestCardForMerchant(merchant: string): CardId | undefined {
+    const norm = merchant.trim().toLowerCase();
+    if (!norm) return undefined;
+    // transactions is newest-first, so the first match is the most recent use.
+    const match = transactions.find(
+      (t) => t.card && t.merchant.trim().toLowerCase() === norm
+    );
+    return match?.card;
+  }
+
+  async function payCard(card: CardId) {
     const now = new Date().toISOString();
-    const unpaid = transactions.filter((t) => !t.paid);
+    const unpaid = transactions.filter((t) => !t.paid && t.card === card);
     const total = unpaid.reduce((s, t) => s + t.amount, 0);
     if (total === 0) return;
 
     const updatedTxs = transactions.map((t) =>
-      t.paid ? t : { ...t, paid: true }
+      t.card === card && !t.paid ? { ...t, paid: true } : t
     );
     const newPayment: Payment = {
       id: Date.now().toString(),
+      card,
       amount: total,
       date: now,
     };
@@ -106,6 +156,10 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
     .filter((t) => !t.paid)
     .reduce((s, t) => s + t.amount, 0);
 
+  const unassignedUnpaid = transactions
+    .filter((t) => !t.paid && !t.card)
+    .reduce((s, t) => s + t.amount, 0);
+
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
   const monthlySpent = transactions
@@ -117,6 +171,17 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
     .filter((t) => t.date >= todayStart)
     .reduce((s, t) => s + t.amount, 0);
 
+  const cardBalances: CardBalance[] = CARDS.map((c) => {
+    const cardTxs = transactions.filter((t) => t.card === c.id);
+    const unpaid = cardTxs
+      .filter((t) => !t.paid)
+      .reduce((s, t) => s + t.amount, 0);
+    const monthSpent = cardTxs
+      .filter((t) => t.date >= monthStart)
+      .reduce((s, t) => s + t.amount, 0);
+    return { ...c, unpaid, monthSpent };
+  });
+
   return (
     <ExpensesContext.Provider
       value={{
@@ -126,8 +191,11 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
         unpaidBalance,
         monthlySpent,
         todaySpent,
+        cardBalances,
+        unassignedUnpaid,
         addTransaction,
-        payAll,
+        payCard,
+        suggestCardForMerchant,
       }}
     >
       {children}

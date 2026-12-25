@@ -1,6 +1,6 @@
-import { CATEGORIES, Category, useExpenses } from "@/context/expenses";
+import { CARDS, CardId, CATEGORIES, Category, useExpenses } from "@/context/expenses";
 import { router } from "expo-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -28,14 +28,29 @@ const C = {
 };
 
 export default function AddTransaction() {
-  const { addTransaction } = useExpenses();
+  const { addTransaction, suggestCardForMerchant } = useExpenses();
   const [amount, setAmount] = useState("");
   const [merchant, setMerchant] = useState("");
   const [category, setCategory] = useState<Category | null>(null);
+  const [card, setCard] = useState<CardId | null>(null);
+  const [cardTouched, setCardTouched] = useState(false);
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
 
   const merchantRef = useRef<TextInput>(null);
+
+  // Auto-fill the card based on the last time this merchant was logged,
+  // unless the user has already picked a card themselves this session.
+  useEffect(() => {
+    if (cardTouched) return;
+    const suggested = suggestCardForMerchant(merchant);
+    if (suggested) setCard(suggested);
+  }, [merchant, cardTouched, suggestCardForMerchant]);
+
+  function handleCardSelect(id: CardId) {
+    setCard(id);
+    setCardTouched(true);
+  }
 
   async function handleSave() {
     const parsed = parseFloat(amount.replace(/[^0-9.]/g, ""));
@@ -51,11 +66,16 @@ export default function AddTransaction() {
       Alert.alert("Select a category", "Choose a category for this transaction.");
       return;
     }
+    if (!card) {
+      Alert.alert("Select a card", "Which Chase card did you use?");
+      return;
+    }
 
     setSaving(true);
     await addTransaction({
       merchant: merchant.trim(),
       category,
+      card,
       amount: parsed,
       date: new Date().toISOString(),
       note: note.trim() || undefined,
@@ -122,6 +142,37 @@ export default function AddTransaction() {
               returnKeyType="done"
               autoCapitalize="words"
             />
+          </View>
+
+          {/* Card */}
+          <View style={s.field}>
+            <Text style={s.fieldLabel}>Card</Text>
+            <View style={s.categoryGrid}>
+              {CARDS.map((c) => {
+                const selected = card === c.id;
+                return (
+                  <TouchableOpacity
+                    key={c.id}
+                    style={[
+                      s.cardChip,
+                      selected && { backgroundColor: c.color + "30", borderColor: c.color },
+                    ]}
+                    onPress={() => handleCardSelect(c.id)}
+                    activeOpacity={0.7}
+                  >
+                    <View style={[s.cardDot, { backgroundColor: c.color }]} />
+                    <Text style={[s.catLabel, selected && { color: c.color, fontWeight: "600" }]}>
+                      {c.shortLabel}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            {!cardTouched && card && (
+              <Text style={s.cardHint}>
+                💡 Auto-filled from last time — tap another card to change it
+              </Text>
+            )}
           </View>
 
           {/* Category */}
@@ -252,6 +303,21 @@ const s = StyleSheet.create({
   catIcon: { fontSize: 16 },
   catLabel: { fontSize: 13, color: C.textSub, fontWeight: "500" },
   catLabelSelected: { color: C.blueBright, fontWeight: "600" },
+
+  // Card chips
+  cardChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: C.card,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: C.cardBorder,
+    gap: 8,
+  },
+  cardDot: { width: 8, height: 8, borderRadius: 4 },
+  cardHint: { fontSize: 12, color: C.textSub, marginTop: 8 },
 
   // Save button
   saveBtn: {

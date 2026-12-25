@@ -1,4 +1,4 @@
-import { useExpenses } from "@/context/expenses";
+import { CardId, getCard, UNASSIGNED_CARD, useExpenses } from "@/context/expenses";
 import { router } from "expo-router";
 import {
   Alert,
@@ -36,8 +36,16 @@ function todayLabel() {
 }
 
 export default function Dashboard() {
-  const { transactions, budget, unpaidBalance, monthlySpent, todaySpent, payAll } =
-    useExpenses();
+  const {
+    transactions,
+    budget,
+    unpaidBalance,
+    monthlySpent,
+    todaySpent,
+    cardBalances,
+    unassignedUnpaid,
+    payCard,
+  } = useExpenses();
 
   const budgetPct = Math.min(monthlySpent / budget, 1);
   const budgetOver = monthlySpent > budget;
@@ -52,17 +60,17 @@ export default function Dashboard() {
     .filter((t) => t.paid)
     .slice(0, 3);
 
-  function handlePay() {
-    if (unpaidBalance === 0) return;
+  function handlePayCard(id: CardId, label: string, unpaid: number) {
+    if (unpaid === 0) return;
     Alert.alert(
       "Submit Payment",
-      `Pay $${fmt(unpaidBalance)} to your Chase card?\n\nThis will mark all unpaid transactions as settled.`,
+      `Pay $${fmt(unpaid)} to your ${label}?\n\nThis will mark its unpaid transactions as settled.`,
       [
         { text: "Cancel", style: "cancel" },
         {
-          text: `Pay $${fmt(unpaidBalance)}`,
+          text: `Pay $${fmt(unpaid)}`,
           style: "default",
-          onPress: () => payAll(),
+          onPress: () => payCard(id),
         },
       ]
     );
@@ -86,26 +94,46 @@ export default function Dashboard() {
           </View>
         </View>
 
-        {/* Unpaid Balance — Primary Card */}
-        <View style={s.primaryCard}>
-          <Text style={s.primaryLabel}>Unpaid Balance</Text>
-          <Text style={s.primaryAmount}>${fmt(unpaidBalance)}</Text>
-          <Text style={s.primarySub}>
-            {unpaidBalance === 0
-              ? "All caught up — no pending charges"
-              : `$${fmt(todaySpent)} added today · tap to pay`}
-          </Text>
-
-          <TouchableOpacity
-            style={[s.payBtn, unpaidBalance === 0 && s.payBtnDisabled]}
-            onPress={handlePay}
-            disabled={unpaidBalance === 0}
-          >
-            <Text style={s.payBtnText}>
-              {unpaidBalance === 0 ? "All Paid ✓" : `Pay $${fmt(unpaidBalance)}`}
-            </Text>
-          </TouchableOpacity>
+        {/* Unpaid Balance — overview across all cards */}
+        <View style={s.overviewRow}>
+          <Text style={s.overviewLabel}>Total Unpaid</Text>
+          <Text style={s.overviewAmount}>${fmt(unpaidBalance)}</Text>
         </View>
+        <Text style={s.overviewSub}>${fmt(todaySpent)} added today</Text>
+        {unassignedUnpaid > 0 && (
+          <Text style={s.unassignedNote}>
+            ${fmt(unassignedUnpaid)} unpaid isn&apos;t tagged to a card yet
+          </Text>
+        )}
+
+        {/* Per-card balances */}
+        {cardBalances.map((cb) => (
+          <View
+            key={cb.id}
+            style={[s.primaryCard, { backgroundColor: cb.color + "1A", borderColor: cb.color + "55" }]}
+          >
+            <View style={s.cardTitleRow}>
+              <View style={[s.cardDotLg, { backgroundColor: cb.color }]} />
+              <Text style={[s.primaryLabel, { color: cb.color }]}>{cb.shortLabel}</Text>
+            </View>
+            <Text style={s.primaryAmount}>${fmt(cb.unpaid)}</Text>
+            <Text style={s.primarySub}>
+              {cb.unpaid === 0
+                ? "All caught up — no pending charges"
+                : `$${fmt(cb.monthSpent)} spent this month`}
+            </Text>
+
+            <TouchableOpacity
+              style={[s.payBtn, cb.unpaid === 0 && s.payBtnDisabled, { backgroundColor: cb.unpaid === 0 ? "rgba(255,255,255,0.08)" : cb.color }]}
+              onPress={() => handlePayCard(cb.id, cb.label, cb.unpaid)}
+              disabled={cb.unpaid === 0}
+            >
+              <Text style={[s.payBtnText, cb.unpaid === 0 && { color: C.textSub }]}>
+                {cb.unpaid === 0 ? "All Paid ✓" : `Pay $${fmt(cb.unpaid)}`}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        ))}
 
         {/* Monthly Budget */}
         <View style={s.card}>
@@ -148,44 +176,15 @@ export default function Dashboard() {
               <Text style={s.emptySub}>Tap + to log a charge from Chase</Text>
             </View>
           ) : (
-            todayTxs.map((tx) => (
-              <View key={tx.id} style={s.txRow}>
-                <View style={s.txLeft}>
-                  <Text style={s.txMerchant}>{tx.merchant}</Text>
-                  <Text style={s.txCategory}>{tx.category}</Text>
-                </View>
-                <View style={s.txRight}>
-                  <Text style={[s.txAmount, tx.paid && s.txAmountPaid]}>
-                    ${fmt(tx.amount)}
-                  </Text>
-                  {tx.paid ? (
-                    <Text style={s.paidBadge}>Paid</Text>
-                  ) : (
-                    <Text style={s.unpaidBadge}>Unpaid</Text>
-                  )}
-                </View>
-              </View>
-            ))
-          )}
-        </View>
-
-        {/* Recent — older unpaid + recently paid */}
-        {transactions.filter((t) => new Date(t.date) < todayStart).length > 0 && (
-          <View style={s.section}>
-            <Text style={s.sectionTitle}>Recent</Text>
-            {transactions
-              .filter((t) => new Date(t.date) < todayStart)
-              .slice(0, 5)
-              .map((tx) => (
+            todayTxs.map((tx) => {
+              const cardInfo = getCard(tx.card) ?? UNASSIGNED_CARD;
+              return (
                 <View key={tx.id} style={s.txRow}>
                   <View style={s.txLeft}>
                     <Text style={s.txMerchant}>{tx.merchant}</Text>
                     <Text style={s.txCategory}>
-                      {tx.category} ·{" "}
-                      {new Date(tx.date).toLocaleDateString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                      })}
+                      <Text style={{ color: cardInfo.color }}>● </Text>
+                      {tx.category} · {cardInfo.shortLabel}
                     </Text>
                   </View>
                   <View style={s.txRight}>
@@ -199,7 +198,46 @@ export default function Dashboard() {
                     )}
                   </View>
                 </View>
-              ))}
+              );
+            })
+          )}
+        </View>
+
+        {/* Recent — older unpaid + recently paid */}
+        {transactions.filter((t) => new Date(t.date) < todayStart).length > 0 && (
+          <View style={s.section}>
+            <Text style={s.sectionTitle}>Recent</Text>
+            {transactions
+              .filter((t) => new Date(t.date) < todayStart)
+              .slice(0, 5)
+              .map((tx) => {
+                const cardInfo = getCard(tx.card) ?? UNASSIGNED_CARD;
+                return (
+                  <View key={tx.id} style={s.txRow}>
+                    <View style={s.txLeft}>
+                      <Text style={s.txMerchant}>{tx.merchant}</Text>
+                      <Text style={s.txCategory}>
+                        <Text style={{ color: cardInfo.color }}>● </Text>
+                        {cardInfo.shortLabel} · {tx.category} ·{" "}
+                        {new Date(tx.date).toLocaleDateString("en-US", {
+                          month: "short",
+                          day: "numeric",
+                        })}
+                      </Text>
+                    </View>
+                    <View style={s.txRight}>
+                      <Text style={[s.txAmount, tx.paid && s.txAmountPaid]}>
+                        ${fmt(tx.amount)}
+                      </Text>
+                      {tx.paid ? (
+                        <Text style={s.paidBadge}>Paid</Text>
+                      ) : (
+                        <Text style={s.unpaidBadge}>Unpaid</Text>
+                      )}
+                    </View>
+                  </View>
+                );
+              })}
           </View>
         )}
 
@@ -234,6 +272,22 @@ const s = StyleSheet.create({
     borderWidth: 2, borderColor: C.blueBright + "40",
   },
   avatarText: { color: "#FFF", fontWeight: "700", fontSize: 16 },
+
+  // Overview across all cards
+  overviewRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "baseline",
+    marginBottom: 4,
+  },
+  overviewLabel: { fontSize: 13, color: C.textSub, fontWeight: "500" },
+  overviewAmount: { fontSize: 20, color: C.text, fontWeight: "800" },
+  overviewSub: { fontSize: 12, color: C.textSub, marginBottom: 14 },
+  unassignedNote: { fontSize: 12, color: C.orange, marginBottom: 14 },
+
+  // Per-card balance tiles
+  cardTitleRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 },
+  cardDotLg: { width: 10, height: 10, borderRadius: 5 },
 
   // Primary card
   primaryCard: {

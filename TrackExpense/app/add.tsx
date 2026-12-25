@@ -1,4 +1,4 @@
-import { CARDS, CardId, CATEGORIES, Category, useExpenses } from "@/context/expenses";
+import { ALL_CARDS, CardId, CATEGORIES, Category, useExpenses } from "@/context/expenses";
 import { C } from "@/constants/colors";
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -22,7 +22,6 @@ export default function AddTransaction() {
   const [category, setCategory] = useState<Category | null>(null);
   const [card, setCard] = useState<CardId | null>(null);
   const [cardTouched, setCardTouched] = useState(false);
-  const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
 
   const merchantRef = useRef<TextInput>(null);
@@ -50,19 +49,18 @@ export default function AddTransaction() {
       Alert.alert("Enter a merchant", "Who did you spend this at?");
       return;
     }
-    if (!category) {
-      Alert.alert("Select a category", "Choose a category for this transaction.");
+    if (!card) {
+      Alert.alert("Select a card", "Choose which card this went on, or pick Unassigned.");
       return;
     }
 
     setSaving(true);
     await addTransaction({
       merchant: merchant.trim(),
-      category,
-      card: card ?? undefined,
+      category: category ?? undefined,
+      card,
       amount: parsed,
       date: new Date().toISOString(),
-      note: note.trim() || undefined,
     });
     setSaving(false);
     router.back();
@@ -130,9 +128,9 @@ export default function AddTransaction() {
 
           {/* Card */}
           <View style={s.field}>
-            <Text style={s.fieldLabel}>Card <Text style={s.optional}>(optional)</Text></Text>
+            <Text style={s.fieldLabel}>Card</Text>
             <View style={s.categoryGrid}>
-              {CARDS.map((c) => {
+              {ALL_CARDS.map((c) => {
                 const selected = card === c.id;
                 return (
                   <TouchableOpacity
@@ -161,7 +159,7 @@ export default function AddTransaction() {
 
           {/* Category */}
           <View style={s.field}>
-            <Text style={s.fieldLabel}>Category</Text>
+            <Text style={s.fieldLabel}>Category <Text style={s.optional}>(optional)</Text></Text>
             <View style={s.categoryGrid}>
               {CATEGORIES.map((cat) => {
                 const selected = category === cat.label;
@@ -180,19 +178,6 @@ export default function AddTransaction() {
                 );
               })}
             </View>
-          </View>
-
-          {/* Note */}
-          <View style={s.field}>
-            <Text style={s.fieldLabel}>Note <Text style={s.optional}>(optional)</Text></Text>
-            <TextInput
-              style={s.input}
-              value={note}
-              onChangeText={setNote}
-              placeholder="e.g. Weekly grocery run"
-              placeholderTextColor={C.textSub}
-              returnKeyType="done"
-            />
           </View>
 
           {/* Save */}
@@ -235,7 +220,7 @@ const s = StyleSheet.create({
   currencySymbol: {
     fontSize: 40,
     fontWeight: "300",
-    color: C.orange,
+    color: C.textSub,
     marginRight: 4,
     lineHeight: 56,
   },
@@ -243,7 +228,7 @@ const s = StyleSheet.create({
     flex: 1,
     fontSize: 56,
     fontWeight: "800",
-    color: C.orange,
+    color: C.text,
     letterSpacing: -2,
     padding: 0,
   },

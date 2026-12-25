@@ -20,38 +20,70 @@ export const CATEGORIES: { label: Category; icon: string }[] = [
   { label: "Other", icon: "📦" },
 ];
 
-export type CardId = "freedom-unlimited" | "sapphire-preferred" | "prime-visa";
+// "unassigned" is an explicit, selectable, stored value — NOT the absence of a
+// value. Legacy transactions saved before card-tagging existed still have
+// `card: undefined`; normalizeCard() folds those into "unassigned" so nothing
+// is double-counted or dropped.
+export type CardId =
+  | "freedom-unlimited"
+  | "sapphire-preferred"
+  | "prime-visa"
+  | "unassigned";
 
-// Colors are chosen to stay legible as text/icons on the app's light
-// background, not just as decorative tints.
-export const CARDS: { id: CardId; label: string; shortLabel: string; color: string }[] = [
+export type CardInfo = {
+  id: CardId;
+  label: string;
+  shortLabel: string;
+  color: string;
+};
+
+// Colors stay legible as text/icons on the app's light background, not just as
+// decorative tints. No orange anywhere (see constants/colors.ts).
+export const CARDS: CardInfo[] = [
   { id: "freedom-unlimited", label: "Chase Freedom Unlimited", shortLabel: "Freedom Unlimited", color: "#2563EB" },
   { id: "sapphire-preferred", label: "Chase Sapphire Preferred", shortLabel: "Sapphire Preferred", color: "#4F46E5" },
-  { id: "prime-visa", label: "Chase Prime Visa", shortLabel: "Prime Visa", color: "#B45309" },
+  { id: "prime-visa", label: "Chase Prime Visa", shortLabel: "Prime Visa", color: "#0891B2" },
 ];
 
-export function getCard(id?: CardId) {
-  return CARDS.find((c) => c.id === id);
-}
-
-// Transactions logged before card-tagging existed (or never tagged) fall back
-// to this label in the UI instead of crashing or disappearing.
-export const UNASSIGNED_CARD = {
+// A real, first-class choice — rendered alongside the three cards everywhere.
+export const UNASSIGNED_CARD: CardInfo = {
+  id: "unassigned",
   label: "Unassigned",
   shortLabel: "Unassigned",
-  color: "#475569",
+  color: "#64748B",
 };
+
+// Every selectable/groupable bucket, in display order.
+export const ALL_CARDS: CardInfo[] = [...CARDS, UNASSIGNED_CARD];
+
+/** Folds legacy `undefined` card tags into the explicit "unassigned" bucket. */
+export function normalizeCard(card?: CardId): CardId {
+  return card ?? "unassigned";
+}
+
+export function getCard(id?: CardId): CardInfo | undefined {
+  return ALL_CARDS.find((c) => c.id === id);
+}
+
+/** Always returns something renderable — legacy/untagged resolves to Unassigned. */
+export function getCardInfo(id?: CardId): CardInfo {
+  return getCard(normalizeCard(id)) ?? UNASSIGNED_CARD;
+}
 
 export type Transaction = {
   id: string;
   merchant: string;
-  category: Category;
-  // Optional for backward compatibility with transactions logged before
-  // card-tagging was added.
+  // Optional: the Add screen no longer requires a category.
+  category?: Category;
+  // Optional only for backward compatibility with transactions logged before
+  // card-tagging existed. New transactions always store an explicit CardId
+  // (possibly "unassigned").
   card?: CardId;
   amount: number;
   date: string; // ISO string
   paid: boolean;
+  // Retained on the type for stored data compatibility; no longer collected or
+  // rendered anywhere in the UI.
   note?: string;
 };
 
@@ -62,11 +94,7 @@ export type Payment = {
   date: string;
 };
 
-export type CardBalance = {
-  id: CardId;
-  label: string;
-  shortLabel: string;
-  color: string;
+export type CardBalance = CardInfo & {
   unpaid: number;
   monthSpent: number;
 };
@@ -74,13 +102,27 @@ export type CardBalance = {
 type ContextType = {
   transactions: Transaction[];
   payments: Payment[];
-  budget: number;
+  /** null when the user has no budget set (fresh install, or they removed it). */
+  budget: number | null;
   setBudget: (amount: number) => Promise<void>;
+  clearBudget: () => Promise<void>;
   unpaidBalance: number;
   monthlySpent: number;
   todaySpent: number;
+  /** 0..1, and always 0 when no budget is set (never NaN/Infinity). */
+  budgetPct: number;
+  /** false when no budget is set. */
+  budgetOver: boolean;
+  /** 0 when no budget is set. */
+  budgetRemaining: number;
+  /** The three real Chase cards. */
   cardBalances: CardBalance[];
+  /** The Unassigned bucket, shaped exactly like a card balance. */
+  unassignedBalance: CardBalance;
+  /** cardBalances + unassignedBalance — every groupable bucket, in order. */
+  groupBalances: CardBalance[];
   unassignedUnpaid: number;
+  unpaidTransactions: Transaction[];
   addTransaction: (t: Omit<Transaction, "id" | "paid">) => Promise<void>;
   payCard: (card: CardId) => Promise<void>;
   suggestCardForMerchant: (merchant: string) => CardId | undefined;
@@ -88,12 +130,12 @@ type ContextType = {
 
 const ExpensesContext = createContext<ContextType>(null!);
 
-const DEFAULT_BUDGET = 500;
-
 export function ExpensesProvider({ children }: { children: React.ReactNode }) {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
-  const [budget, setBudgetState] = useState<number>(DEFAULT_BUDGET);
+  // No budget until the user sets one — the dashboard shows a "Set a Budget"
+  // invite rather than a misleading $0 / broken progress bar.
+  const [budget, setBudgetState] = useState<number | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -105,7 +147,12 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
         ]);
         if (txRaw) setTransactions(JSON.parse(txRaw));
         if (pyRaw) setPayments(JSON.parse(pyRaw));
-        if (budgetRaw) setBudgetState(JSON.parse(budgetRaw));
+        if (budgetRaw) {
+          const parsed = JSON.parse(budgetRaw);
+          setBudgetState(
+            typeof parsed === "number" && parsed > 0 ? parsed : null
+          );
+        }
       } catch {}
     })();
   }, []);
@@ -113,6 +160,11 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
   async function setBudget(amount: number) {
     setBudgetState(amount);
     await AsyncStorage.setItem("budget", JSON.stringify(amount));
+  }
+
+  async function clearBudget() {
+    setBudgetState(null);
+    await AsyncStorage.removeItem("budget");
   }
 
   async function persist(txs: Transaction[], pays: Payment[]) {
@@ -130,26 +182,29 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
   }
 
   // Looks at prior transactions for the most recent exact (case/whitespace
-  // insensitive) merchant match and returns the card used that time, so the
-  // "Add Transaction" screen can auto-fill the card without any bank sync.
+  // insensitive) merchant match and returns the bucket used that time — which
+  // may legitimately be "unassigned" — so the "Add Transaction" screen can
+  // auto-fill the choice without any bank sync.
   function suggestCardForMerchant(merchant: string): CardId | undefined {
     const norm = merchant.trim().toLowerCase();
     if (!norm) return undefined;
     // transactions is newest-first, so the first match is the most recent use.
     const match = transactions.find(
-      (t) => t.card && t.merchant.trim().toLowerCase() === norm
+      (t) => t.merchant.trim().toLowerCase() === norm
     );
-    return match?.card;
+    return match ? normalizeCard(match.card) : undefined;
   }
 
   async function payCard(card: CardId) {
     const now = new Date().toISOString();
-    const unpaid = transactions.filter((t) => !t.paid && t.card === card);
-    const total = unpaid.reduce((s, t) => s + t.amount, 0);
+    const isTarget = (t: Transaction) => normalizeCard(t.card) === card;
+    const total = transactions
+      .filter((t) => !t.paid && isTarget(t))
+      .reduce((s, t) => s + t.amount, 0);
     if (total === 0) return;
 
     const updatedTxs = transactions.map((t) =>
-      t.card === card && !t.paid ? { ...t, paid: true } : t
+      !t.paid && isTarget(t) ? { ...t, paid: true } : t
     );
     const newPayment: Payment = {
       id: Date.now().toString(),
@@ -163,13 +218,9 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
     await persist(updatedTxs, updatedPays);
   }
 
-  const unpaidBalance = transactions
-    .filter((t) => !t.paid)
-    .reduce((s, t) => s + t.amount, 0);
+  const unpaidTransactions = transactions.filter((t) => !t.paid);
 
-  const unassignedUnpaid = transactions
-    .filter((t) => !t.paid && !t.card)
-    .reduce((s, t) => s + t.amount, 0);
+  const unpaidBalance = unpaidTransactions.reduce((s, t) => s + t.amount, 0);
 
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
@@ -182,16 +233,29 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
     .filter((t) => t.date >= todayStart)
     .reduce((s, t) => s + t.amount, 0);
 
-  const cardBalances: CardBalance[] = CARDS.map((c) => {
-    const cardTxs = transactions.filter((t) => t.card === c.id);
-    const unpaid = cardTxs
-      .filter((t) => !t.paid)
-      .reduce((s, t) => s + t.amount, 0);
-    const monthSpent = cardTxs
-      .filter((t) => t.date >= monthStart)
-      .reduce((s, t) => s + t.amount, 0);
-    return { ...c, unpaid, monthSpent };
-  });
+  const budgetPct =
+    budget && budget > 0 ? Math.min(monthlySpent / budget, 1) : 0;
+  const budgetOver = budget !== null && budget > 0 && monthlySpent > budget;
+  const budgetRemaining =
+    budget && budget > 0 ? Math.max(budget - monthlySpent, 0) : 0;
+
+  function balanceFor(info: CardInfo): CardBalance {
+    const cardTxs = transactions.filter(
+      (t) => normalizeCard(t.card) === info.id
+    );
+    return {
+      ...info,
+      unpaid: cardTxs.filter((t) => !t.paid).reduce((s, t) => s + t.amount, 0),
+      monthSpent: cardTxs
+        .filter((t) => t.date >= monthStart)
+        .reduce((s, t) => s + t.amount, 0),
+    };
+  }
+
+  const cardBalances: CardBalance[] = CARDS.map(balanceFor);
+  const unassignedBalance: CardBalance = balanceFor(UNASSIGNED_CARD);
+  const groupBalances: CardBalance[] = [...cardBalances, unassignedBalance];
+  const unassignedUnpaid = unassignedBalance.unpaid;
 
   return (
     <ExpensesContext.Provider
@@ -200,11 +264,18 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
         payments,
         budget,
         setBudget,
+        clearBudget,
         unpaidBalance,
         monthlySpent,
         todaySpent,
+        budgetPct,
+        budgetOver,
+        budgetRemaining,
         cardBalances,
+        unassignedBalance,
+        groupBalances,
         unassignedUnpaid,
+        unpaidTransactions,
         addTransaction,
         payCard,
         suggestCardForMerchant,

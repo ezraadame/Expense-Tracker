@@ -16,8 +16,14 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function AddTransaction() {
-  const { transactions, ready, addTransaction, updateTransaction, suggestCardForMerchant } =
-    useExpenses();
+  const {
+    transactions,
+    ready,
+    addTransaction,
+    updateTransaction,
+    deleteTransaction,
+    suggestCardForMerchant,
+  } = useExpenses();
   const { id: editId } = useLocalSearchParams<{ id?: string }>();
   const isEditing = !!editId;
   const editingTx = isEditing ? transactions.find((t) => t.id === editId) : undefined;
@@ -28,6 +34,7 @@ export default function AddTransaction() {
   const [card, setCard] = useState<CardId | null>(null);
   const [cardTouched, setCardTouched] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
   const merchantRef = useRef<TextInput>(null);
@@ -99,6 +106,27 @@ export default function AddTransaction() {
     }
     setSaving(false);
     router.back();
+  }
+
+  function handleDelete() {
+    if (!editingTx) return;
+    Alert.alert(
+      "Delete Transaction",
+      `Delete this $${editingTx.amount.toFixed(2)} charge at ${editingTx.merchant}? This can't be undone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            setDeleting(true);
+            await deleteTransaction(editingTx.id);
+            setDeleting(false);
+            router.back();
+          },
+        },
+      ]
+    );
   }
 
   function handleAmountChange(text: string) {
@@ -217,15 +245,29 @@ export default function AddTransaction() {
 
           {/* Save */}
           <TouchableOpacity
-            style={[s.saveBtn, saving && s.saveBtnDisabled]}
+            style={[s.saveBtn, (saving || deleting) && s.saveBtnDisabled]}
             onPress={handleSave}
-            disabled={saving}
+            disabled={saving || deleting}
             activeOpacity={0.85}
           >
             <Text style={s.saveBtnText}>
               {saving ? "Saving…" : isEditing ? "Save Changes" : "Add to Unpaid"}
             </Text>
           </TouchableOpacity>
+
+          {/* Delete — only when editing an existing transaction */}
+          {isEditing && (
+            <TouchableOpacity
+              style={[s.deleteBtn, (saving || deleting) && s.saveBtnDisabled]}
+              onPress={handleDelete}
+              disabled={saving || deleting}
+              activeOpacity={0.7}
+            >
+              <Text style={s.deleteBtnText}>
+                {deleting ? "Deleting…" : "Delete Transaction"}
+              </Text>
+            </TouchableOpacity>
+          )}
 
           <View style={{ height: 40 }} />
         </ScrollView>
@@ -340,4 +382,13 @@ const s = StyleSheet.create({
   },
   saveBtnDisabled: { opacity: 0.6 },
   saveBtnText: { fontSize: 16, fontWeight: "700", color: "#FFF" },
+
+  // Delete button
+  deleteBtn: {
+    borderRadius: 16,
+    paddingVertical: 16,
+    alignItems: "center",
+    marginTop: 12,
+  },
+  deleteBtnText: { fontSize: 15, fontWeight: "700", color: C.red },
 });

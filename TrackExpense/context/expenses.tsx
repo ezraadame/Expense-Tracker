@@ -133,6 +133,7 @@ type ContextType = {
     id: string,
     updates: Partial<Omit<Transaction, "id" | "paid" | "date">>
   ) => Promise<void>;
+  deleteTransaction: (id: string) => Promise<void>;
   payCard: (card: CardId) => Promise<void>;
   suggestCardForMerchant: (merchant: string) => CardId | undefined;
 };
@@ -211,6 +212,15 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
     const updated = transactions.map((t) =>
       t.id === id ? { ...t, ...updates } : t
     );
+    setTransactions(updated);
+    await persist(updated, payments);
+  }
+
+  // Permanently removes a transaction. Only meaningful for unpaid ones in
+  // practice (a paid transaction's amount already lives in a Payment record,
+  // so deleting it afterward doesn't touch any settled total).
+  async function deleteTransaction(id: string) {
+    const updated = transactions.filter((t) => t.id !== id);
     setTransactions(updated);
     await persist(updated, payments);
   }
@@ -319,6 +329,7 @@ export function ExpensesProvider({ children }: { children: React.ReactNode }) {
         ready,
         addTransaction,
         updateTransaction,
+        deleteTransaction,
         payCard,
         suggestCardForMerchant,
       }}

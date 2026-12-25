@@ -8,6 +8,12 @@
     "scheme": "trackexpense",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/c882d9e1-da87-4d14-9b00-df798c6c5563"
+    },
     "ios": {
       "bundleIdentifier": "com.ezraadame.TrackExpense",
       "buildNumber": "2",

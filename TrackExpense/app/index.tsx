@@ -339,7 +339,11 @@ export default function Dashboard() {
                         </TouchableOpacity>
                       )}
                       <Text style={s.groupTotal}>${fmt(total)}</Text>
-                      <Text style={s.chevron}>{collapsed ? "▸" : "▾"}</Text>
+                      <Ionicons
+                        name={collapsed ? "chevron-forward" : "chevron-down"}
+                        size={16}
+                        color={C.textMuted}
+                      />
                     </View>
                   </TouchableOpacity>
 
@@ -360,7 +364,12 @@ export default function Dashboard() {
                             <Text style={s.txMerchant}>{tx.merchant}</Text>
                             <Text style={s.txMeta}>{meta.join(" · ")}</Text>
                           </View>
-                          <Text style={s.txAmount}>${fmt(tx.amount)}</Text>
+                          <View style={s.txRight}>
+                            <Text style={s.txAmount}>${fmt(tx.amount)}</Text>
+                            <View style={s.editPill}>
+                              <Text style={s.editPillText}>Edit</Text>
+                            </View>
+                          </View>
                         </TouchableOpacity>
                       );
                     })}
@@ -610,7 +619,6 @@ const s = StyleSheet.create({
     paddingVertical: 5,
   },
   settlePillText: { fontSize: 12, fontWeight: "700", color: C.blue },
-  chevron: { fontSize: 13, color: C.textMuted, width: 12, textAlign: "center" },
 
   // Transaction rows (inside a group)
   txRow: {
@@ -629,7 +637,15 @@ const s = StyleSheet.create({
   txLeft: { flex: 1, paddingRight: 12 },
   txMerchant: { fontSize: 14, fontWeight: "600", color: C.text },
   txMeta: { fontSize: 12, color: C.textSub, marginTop: 2 },
+  txRight: { alignItems: "flex-end", gap: 5 },
   txAmount: { fontSize: 15, fontWeight: "700", color: C.text },
+  editPill: {
+    backgroundColor: C.blueSoft,
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  editPillText: { fontSize: 11, fontWeight: "700", color: C.blue },
 
   // Payment history
   statusPill: {
